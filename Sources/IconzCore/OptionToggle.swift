@@ -12,6 +12,23 @@ public struct OptionToggle: Sendable {
         doubleTapInterval = Double(doubleTapMS) / 1_000
     }
 
+    private var previousTick: Double?
+    private var pressBoundary: Double?
+
+    /// Keep the short sampling interval, but query event ages only on release.
+    /// Include the gap between taps and the sampling interval before the press.
+    public mutating func tick(pressed: Bool, chord: Bool, at time: Double, inputAge: () -> Double) {
+        defer { previousTick = time }
+        if pressed && !held { pressBoundary = previousTick ?? time }
+        if let firstRelease, time - firstRelease > doubleTapInterval { self.firstRelease = nil }
+        var interrupted = chord
+        if held && !pressed, let down {
+            let start = firstRelease ?? pressBoundary ?? down
+            interrupted = interrupted || inputAge() <= time - start
+        }
+        sample(option: pressed, interrupted: interrupted, at: time)
+    }
+
     public mutating func sample(option: Bool, interrupted: Bool = false, at time: Double) {
         defer { held = option }
         if interrupted {

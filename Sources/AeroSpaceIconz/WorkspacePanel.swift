@@ -21,7 +21,7 @@ final class PanelManager: NSObject {
     private var initial = true
     private var toggle = OptionToggle()
     private var modifier: NSEvent.ModifierFlags = .option
-    private var lastInput = inputCount()
+    private var visibilityDeadline = 0.0
     private var timer: Timer?
 
     override init() {
@@ -40,7 +40,6 @@ final class PanelManager: NSObject {
             modifier = Self.modifier(for: prefs.toggleKey)
             toggle = OptionToggle(doubleTapMS: prefs.doubleTapMS, startupHidden: initial && prefs.startupHidden)
             initial = false
-            lastInput = Self.inputCount()
         }
         reposition()
     }
@@ -95,7 +94,7 @@ final class PanelManager: NSObject {
         updateVisibility()
     }
 
-    // Sample only aggregate modifier state and input counts, never key codes or text.
+    // Sample only aggregate modifier state and input timing, never key codes or text.
     private func startSampling() {
         let poll = Timer(timeInterval: 0.02, repeats: true) { [weak self] timer in
             guard let self else { timer.invalidate(); return }
@@ -106,20 +105,22 @@ final class PanelManager: NSObject {
         timer = poll
     }
 
-    private static func inputCount() -> UInt32 {
-        [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel]
-            .reduce(0) { $0 &+ CGEventSource.counterForEventType(.combinedSessionState, eventType: $1) }
-    }
-
     private func sampleModifiers() {
         let flags = NSEvent.modifierFlags
-        let count = Self.inputCount()
         let other: NSEvent.ModifierFlags = [.command, .shift, .control, .option, .function]
         let chord = !flags.intersection(other.subtracting(modifier)).isEmpty
-        toggle.sample(option: flags.contains(modifier), interrupted: chord || count != lastInput,
-                      at: ProcessInfo.processInfo.systemUptime)
-        lastInput = count
-        updateVisibility()
+        let now = ProcessInfo.processInfo.systemUptime
+        let prior = toggle.showWorkspaces
+        toggle.tick(pressed: flags.contains(modifier), chord: chord, at: now) {
+            [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel]
+                .reduce(Double.infinity) {
+                    min($0, CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $1))
+                }
+        }
+        if prior != toggle.showWorkspaces || now >= visibilityDeadline {
+            visibilityDeadline = now + 0.25
+            updateVisibility()
+        }
     }
 
     private func updateVisibility() {
