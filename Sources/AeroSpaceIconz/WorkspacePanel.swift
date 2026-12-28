@@ -14,6 +14,8 @@ extension NSScreen {
 /// All screens share the rendered image, input sampling and menu reveal state.
 @MainActor
 final class PanelManager: NSObject {
+    var onHover: ((WorkspacePanel, Double?) -> Void)?
+    var onHide: (() -> Void)?
     var onClick: ((WorkspacePanel, CGFloat, Bool) -> Void)?
     private var preferences = Preferences()
     private var panels: [WorkspacePanel] = []
@@ -68,6 +70,7 @@ final class PanelManager: NSObject {
     }
 
     @objc private func screenChanged() {
+        onHide?()
         fullscreenDisplays = FullScreenProbe.displays()
         reposition()
         // Space changes can precede the video window reaching its final bounds.
@@ -93,6 +96,10 @@ final class PanelManager: NSObject {
             panel.stripView.onClick = { [weak self, weak panel] x, secondary in
                 guard let panel else { return }
                 self?.onClick?(panel, x, secondary)
+            }
+            panel.stripView.onHover = { [weak self, weak panel] x in
+                guard let panel else { return }
+                self?.onHover?(panel, x)
             }
             panel.stripView.image = image
             panels.append(panel)
@@ -146,7 +153,7 @@ final class PanelManager: NSObject {
         for panel in panels {
             let visible = show && !(preferences.hideInFullScreen && panel.fullScreen)
             guard panel.isVisible != visible else { continue }
-            if visible { panel.orderFrontRegardless() } else { panel.orderOut(nil) }
+            if visible { panel.orderFrontRegardless() } else { onHide?(); panel.orderOut(nil) }
         }
     }
 }
@@ -160,6 +167,7 @@ final class WorkspacePanel: NSPanel {
     init() {
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
                    backing: .buffered, defer: false)
+        acceptsMouseMovedEvents = true
         isReleasedWhenClosed = false
         hidesOnDeactivate = false
         hasShadow = false
@@ -208,6 +216,24 @@ final class StripView: NSView {
     var image: NSImage? { didSet { needsDisplay = true } }
     var availableWidth: CGFloat = 0
     var offset: CGFloat = 49
+    var onHover: ((Double?) -> Void)?
+    private var hoverArea: NSTrackingArea?
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let hoverArea { removeTrackingArea(hoverArea) }
+        let area = NSTrackingArea(rect: .zero, options: [.inVisibleRect, .activeAlways, .mouseEnteredAndExited, .mouseMoved],
+                                  owner: self, userInfo: nil)
+        addTrackingArea(area)
+        hoverArea = area
+    }
+
+    override func mouseEntered(with event: NSEvent) { mouseMoved(with: event) }
+    override func mouseExited(with event: NSEvent) { onHover?(nil) }
+    override func mouseMoved(with event: NSEvent) {
+        onHover?(strip.hit(convert(event.locationInWindow, from: nil).x))
+    }
+
     var onClick: ((CGFloat, Bool) -> Void)?
     var strip: MenuStrip {
         let size = image?.size ?? .zero

@@ -38,6 +38,8 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var noIcons: [String] = []
     public var toggleKey = "Option"
     public var doubleTapMS = 450
+    public var hoverTitles = true
+    public var hoverDelayMS = 400
     public var clickIcons = true
     public var offset = 49
     public var display = "primary"

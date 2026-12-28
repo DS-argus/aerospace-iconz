@@ -148,6 +148,15 @@ is needed. Mark one icon in the focused workspace, respecting deduplication. If 
 would be in overflow, replace the last visible icon so the target stays clickable.
 Omit the indicator when focus is unknown. The default is a short underline.
 
+## Hover previews
+
+An active tracking area schedules a single read after a 400 ms dwell, configurable
+from 150 to 1500 ms. Moving within the same workspace keeps the deadline. Changing
+targets cancels pending work. A 180 ms grace period bridges the strip and a
+nonactivating list. Titles are held only while presenting the preview or menu.
+Screen changes, panel dismissal, clicks and state changes clear the preview.
+No screen capture, global pointer monitor or continuous title queries are used.
+
 ## Interaction
 
 - Left-click pill → switch workspace. A click in the gap between pills goes to the nearer

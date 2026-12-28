@@ -106,6 +106,7 @@ public enum PreferencesFile {
         "showEmpty": .flag(\.showEmpty), "showLabels": .flag(\.showLabels), "showMode": .flag(\.showMode),
         "deduplicate": .flag(\.deduplicate), "hidden": .list(\.hidden), "excludedApps": .list(\.excludedApps),
         "order": .list(\.order), "noIcons": .list(\.noIcons), "toggleKey": .text(\.toggleKey),
+        "hoverTitles": .flag(\.hoverTitles), "hoverDelayMS": .integer(\.hoverDelayMS, 150...1500),
         "doubleTapMS": .integer(\.doubleTapMS, 200...900), "clickIcons": .flag(\.clickIcons),
         "offset": .integer(\.offset, 0...300), "display": .text(\.display),
         "pollSeconds": .integer(\.pollSeconds, 1...60), "timeoutMS": .integer(\.timeoutMS, 250...10000)
