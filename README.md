@@ -47,6 +47,10 @@ AeroSpace has its own menu bar icon. If you want only this one, hide AeroSpace's
 
 ## Use
 
+- **Hover** over a workspace for 400 ms to see its app names, window titles
+  and focused window. Click a row to focus it. In Shortcuts → Window Preview,
+  change the delay or disable previews when sharing your screen.
+
 - **Click** a pill to switch to that workspace, or an app's icon to focus its window there
   (click again to cycle through that app's windows).
 - **Right-click** (or Ctrl-click) a pill for a menu of that workspace's windows; choose one

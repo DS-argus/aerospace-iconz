@@ -421,6 +421,12 @@ struct SettingsPages: View {
                 line
                 number("Double-tap interval", \.doubleTapMS, 200...900, "ms", step: 25)
             }
+            section("Window Preview") {
+                flag("Show window titles on hover", \.hoverTitles, "Point to a workspace to list its windows. Click a row to focus it.")
+                line
+                number("Hover delay", \.hoverDelayMS, 150...1500, "ms", step: 50)
+                    .disabled(!store.value.hoverTitles)
+            }
             section("Mouse") {
                 flag("Focus a window when clicking its icon", \.clickIcons, "Turn off to switch to the workspace instead.")
                 line

@@ -4,6 +4,7 @@ import Foundation
 public struct WindowMenuRow: Equatable, Sendable {
     public var windowId: WindowId
     /// For the row's icon.
+    public var appName: String
     public var app: AppRef
     /// The title, or the app name when it has none; cut in the middle when too long.
     public var label: String
@@ -52,7 +53,7 @@ public struct WindowMenu: Equatable, Sendable {
             let title = titled.title.trimmingCharacters(in: .whitespacesAndNewlines)
             return WindowMenuRow(
                 windowId: window.id,
-                app: window.app,
+                appName: window.appName, app: window.app,
                 label: Self.middleTruncated(title.isEmpty ? window.appName : title, to: maxTitleLength),
                 isFocused: window.id == focusedWindowId
             )

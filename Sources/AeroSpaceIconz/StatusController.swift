@@ -19,6 +19,11 @@ final class StatusController: NSObject {
     private var iconRetry: Task<Void, Never>?
     private var iconRetriesLeft = 0
     private var menuGate = MenuGate()
+    private let dwell = HoverDelay()
+    private let departure = HoverDelay()
+    private var hovered: WorkspaceName?
+    private weak var hoverSource: WorkspacePanel?
+    private var preview: HoverList?
 
     var onSelect: ((Selection) -> Void)?
     var onRefresh: (() -> Void)?
@@ -33,7 +38,10 @@ final class StatusController: NSObject {
         super.init()
 
         panels.apply(config.preferences)
+        panels.onHide = { [weak self] in self?.dismissPreview() }
+        panels.onHover = { [weak self] panel, x in self?.hover(panel, x: x) }
         panels.onClick = { [weak self] panel, x, secondary in
+            self?.dismissPreview()
             self?.menuPanel = panel
             self?.clicked(x, secondary: secondary)
         }
@@ -41,6 +49,7 @@ final class StatusController: NSObject {
     }
 
     func apply(_ prefs: Preferences) {
+        dismissPreview()
         config = prefs.config
         renderer = PillRenderer(config: config, icons: icons)
         panels.apply(prefs)
@@ -48,6 +57,7 @@ final class StatusController: NSObject {
     }
 
     func render(_ newState: BarState) {
+        if state != newState { dismissPreview() }
         state = newState
         iconRetriesLeft = config.iconRetryLimit
         redraw()
@@ -66,6 +76,54 @@ final class StatusController: NSObject {
         iconRetry = Task { [weak self, delay = config.iconRetryDelay] in
             try? await Task.sleep(for: delay)
             if !Task.isCancelled { self?.redraw() }
+        }
+    }
+
+    private func dismissPreview() {
+        hovered = nil
+        hoverSource = nil
+        dwell.cancel()
+        departure.cancel()
+        preview?.dismiss()
+        preview = nil
+    }
+
+    private func leavePreview() {
+        // Allow crossing from the strip to its list without losing the click target.
+        departure.schedule(delay: .milliseconds(180)) { [weak self] in
+            self?.dismissPreview()
+        }
+    }
+
+    private func hover(_ panel: WorkspacePanel, x: Double?) {
+        guard config.preferences.hoverTitles, !menuGate.isMenuUp, let readWindowMenu else { return }
+        guard let x, let workspace = layout.workspace(atX: x) else {
+            guard hoverSource === panel else { return }
+            if preview == nil { dismissPreview() } else { leavePreview() }
+            return
+        }
+        departure.cancel()
+        if hovered == workspace && panel === hoverSource { return }
+        dismissPreview()
+        hovered = workspace
+        hoverSource = panel
+        dwell.schedule(delay: .milliseconds(config.preferences.hoverDelayMS)) { [weak self, weak panel] in
+            let menu = await readWindowMenu(workspace)
+            guard !Task.isCancelled, let self, let panel, panel.isVisible, let screen = panel.screen,
+                  self.hovered == workspace, !self.menuGate.isMenuUp,
+                  let left = self.layout.pillLeft(of: workspace, buttonWidth: self.layout.totalWidth) else { return }
+            let frame = HoverList.frame(x: panel.frame.minX + panel.stripView.strip.panelX(left),
+                                        top: min(screen.visibleFrame.maxY, panel.frame.minY),
+                                        rows: menu.rows.count, screen: screen.frame)
+            let list = HoverList()
+            self.preview = list
+            list.present(menu, icons: self.icons, frame: frame) { [weak self] id in
+                self?.dismissPreview()
+                self?.onChooseWindow?(id, workspace)
+            } inside: { [weak self, weak list] inside in
+                guard let self, self.preview === list, list != nil else { return }
+                if inside { self.departure.cancel() } else { self.leavePreview() }
+            }
         }
     }
 
