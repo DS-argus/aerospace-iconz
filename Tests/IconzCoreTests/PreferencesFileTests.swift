@@ -82,3 +82,15 @@ import IconzCore
         #expect(throws: (any Error).self) { try PreferencesFile.encode(invalid) }
     }
 }
+
+@Test func schemaVersionIsAddedOnlyOnSaveAndFutureVersionsAreRejected() throws {
+    let legacy = "iconGap = 1 # my gap\n[labels]\nB = 'Web'\n"
+    let preferences = try PreferencesFile.decode(legacy)
+    let migrated = try PreferencesFile.encode(preferences, preserving: legacy)
+    #expect(migrated.contains("schemaVersion = 1"))
+    #expect(migrated.contains("iconGap = 1 # my gap"))
+    #expect(try PreferencesFile.decode(migrated) == preferences)
+    #expect(throws: (any Error).self) {
+        try PreferencesFile.encode(preferences, preserving: "schemaVersion = 2")
+    }
+}

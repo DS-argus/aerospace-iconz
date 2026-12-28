@@ -194,6 +194,14 @@ No screen capture, global pointer monitor or continuous title queries are used.
     again when it opens, falling back to where the clicked pill was. Near the screen's right
     edge AppKit shifts it left to fit.
 
+## Installation and compatibility
+
+Version 1 settings accept unversioned files. Write schemaVersion on save and
+reject unsupported versions before touching disk. The installer verifies the
+staged signature, waits for the installed executable to exit, snapshots the
+settings and keeps the old bundle on the same volume for rollback. Only
+the installed path is eligible for termination. Retry transient launch failures.
+
 ## Engineering
 
 - Swift package (Command Line Tools only, no Xcode) + `Makefile` that builds release,

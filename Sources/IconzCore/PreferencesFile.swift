@@ -152,6 +152,8 @@ public enum PreferencesFile {
                         line.spaces()
                         let start = line.rest.startIndex
                         switch section {
+                        case "" where key == "schemaVersion":
+                            guard line.token() == "1" else { throw Problem("Unsupported Iconz settings version.") }
                         case "" where key == "background":
                             // v1.4 painted the entire panel. Consume old colors until the next save.
                             try checkColor(line.string())
@@ -190,7 +192,10 @@ public enum PreferencesFile {
                 case "iconLimits": return p.iconLimits.mapValues { String($0) }
                 case "labels": return p.labels.mapValues(quote)
                 case "accents": return p.accents.mapValues(quote)
-                default: return schema.mapValues { $0.write(p) }
+                default:
+                    var result = schema.mapValues { $0.write(p) }
+                    result["schemaVersion"] = "1"
+                    return result
                 }
             }
             var output = [String]()
