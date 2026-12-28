@@ -138,11 +138,14 @@ struct PillRenderer {
                     break
                 }
 
+                // Keep the app indicator distinct from the workspace rule below it.
+                let lift = style == .underline && pill.workspace != nil
+                    ? min(1.5, (metrics.pillHeight - metrics.iconSize) / 2) : 0
                 drawText(pill.label, at: frame.labelX, height: metrics.pillHeight, font: font, color: textColor)
                 let dimOthers = prefs.indicator == "Dim others" && pill.icons.contains(where: \.isFocused)
                 for (slot, icon) in images[index].enumerated() {
                     let x = frame.iconXs[slot]
-                    let y = (metrics.pillHeight - metrics.iconSize) / 2
+                    let y = (metrics.pillHeight - metrics.iconSize) / 2 + lift
                     let box = NSRect(x: x, y: y, width: metrics.iconSize, height: metrics.iconSize)
                     let selected = pill.icons[slot].isFocused
                     if selected {
