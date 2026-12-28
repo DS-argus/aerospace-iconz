@@ -44,8 +44,16 @@ public enum CLIParsing {
     }
 
     public static func event(fromLine line: String) -> AeroSpaceEvent? {
-        guard (try? JSONDecoder().decode(RawEvent.self, from: Data(line.utf8))) != nil else { return nil }
-        return AeroSpaceEvent()
+        guard let raw = try? JSONDecoder().decode(RawEvent.self, from: Data(line.utf8)) else { return nil }
+        switch raw.event {
+        case "focus-changed": return .focusChanged
+        case "focused-workspace-changed": return .focusedWorkspaceChanged
+        case "focused-monitor-changed": return .focusedMonitorChanged
+        case "window-detected": return .windowDetected
+        case "binding-triggered": return .bindingTriggered
+        case "mode-changed": return .modeChanged(raw.mode)
+        default: return .other(raw.event)
+        }
     }
 
     private struct RawWindow: Decodable {
@@ -107,7 +115,8 @@ public enum CLIParsing {
 
     private struct RawEvent: Decodable {
         var event: String
-        enum CodingKeys: String, CodingKey { case event = "_event" }
+        var mode: String?
+        enum CodingKeys: String, CodingKey { case event = "_event", mode }
     }
 }
 

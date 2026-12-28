@@ -18,15 +18,9 @@ public enum BarState: Equatable, Sendable {
 
 /// Decides when to re-read AeroSpace and publishes the result when it changes.
 ///
-/// - Every event (or `nudge()`) starts a burst: refresh now, then at each `burstDelays` offset.
-///   A newer event restarts the burst.
-/// - A slow poll covers changes AeroSpace has no event for. It stops entirely while any
-///   `PauseReason` holds, and resuming refreshes at once.
-/// - Refreshes never overlap: a request during one in flight runs once more afterwards.
-/// - The binding mode is read alongside every refresh except the poll's: each mode change
-///   fires an event, so the poll can reuse the last mode and spare a CLI call every interval.
-///   After a failed snapshot, the next refresh of any kind reads it again. A failed mode read
-///   alone waits for the next event, so a mode that can't be read never costs a call per poll.
+/// Workspace and window changes refresh immediately and again at the configured offsets.
+/// Focus alone needs just one delayed read to catch a closing window. Mode notifications
+/// carry the badge text directly. Polls fill gaps while the screen is awake and unlocked.
 @MainActor
 public final class RefreshCoordinator {
     private let client: any AeroSpaceClient
@@ -44,6 +38,9 @@ public final class RefreshCoordinator {
     /// All workspace IDs as supplied by AeroSpace, including hidden and empty ones.
     public var onWorkspaces: (([String]) -> Void)?
     private var mode: String?
+    private var modeRevision = 0
+    private var modeTask: Task<Void, Never>?
+    private var focusTask: Task<Void, Never>?
     /// The next refresh must read the mode, even the poll's.
     private var modeIsStale = true
     private var lastState: BarState?
@@ -96,12 +93,59 @@ public final class RefreshCoordinator {
         pollTask?.cancel()
         pollTask = nil
         burstTask?.cancel()
+        focusTask?.cancel()
+        modeTask?.cancel()
     }
 
-    /// Something may have changed: refresh now and again shortly after.
+    /// An explicit refresh checks the mode once, even if no mode event arrived.
     public func nudge() {
+        modeIsStale = true
+        startBurst()
+    }
+
+    private func startBurst() {
+        focusTask?.cancel()
         burstTask?.cancel()
         burstTask = Task { [weak self] in try? await self?.burst() }
+    }
+
+    func receive(_ event: AeroSpaceEvent) {
+        switch event {
+        case .modeChanged(let value):
+            modeRevision += 1
+            modeTask?.cancel()
+            if let value {
+                setMode(value)
+            } else {
+                // Older servers may omit the mode. Fetch just the badge in that case.
+                modeTask = Task { [weak self, client] in
+                    let value = try? await client.mode()
+                    guard !Task.isCancelled else { return }
+                    self?.setMode(value)
+                }
+            }
+        case .focusChanged:
+            // Do not cancel the immediate workspace refresh when focus follows it.
+            focusTask?.cancel()
+            let deadline = clock.now() + (timing.burstDelays.first ?? .zero)
+            focusTask = Task { [weak self, clock] in
+                try? await clock.sleep(until: deadline)
+                guard !Task.isCancelled else { return }
+                await self?.refresh(readingMode: false)
+            }
+        case .focusedWorkspaceChanged, .focusedMonitorChanged, .windowDetected, .bindingTriggered:
+            startBurst()
+        case .other:
+            nudge()
+        }
+    }
+
+    private func setMode(_ value: String?) {
+        mode = value
+        modeIsStale = false
+        if case .workspaces(let groups, _) = lastState {
+            publishIfChanged(.workspaces(groups, mode: mode))
+        }
     }
 
     /// Stops the poll while any reason holds. Events still refresh.
@@ -210,12 +254,13 @@ public final class RefreshCoordinator {
     }
 
     func burst() async throws {
+        try Task.checkCancellation()
         let event = clock.now()
-        await refresh()
+        await refresh(readingMode: false)
         for offset in timing.burstDelays {
             try await clock.sleep(until: event + offset)
             try Task.checkCancellation()
-            await refresh()
+            await refresh(readingMode: false)
         }
     }
 
@@ -233,12 +278,15 @@ public final class RefreshCoordinator {
         defer { isRefreshing = false }
         repeat {
             refreshPending = false
+            let revision = modeRevision
             let readsMode = modeIsStale
             modeIsStale = false
             do {
                 async let modeRead = readsMode ? readMode() : nil
                 let snapshot = try await client.snapshot()
-                switch await modeRead {
+                let result = await modeRead
+                // An event can arrive while either CLI call is suspended.
+                switch revision == modeRevision ? result : nil {
                 case .success(let current)?:
                     mode = current
                 case .failure(let error)?:
@@ -247,6 +295,7 @@ public final class RefreshCoordinator {
                 case nil:
                     break
                 }
+                guard !refreshPending else { continue }
                 self.snapshot = snapshot
                 let names = snapshot.workspaces.map(\.name.rawValue)
                 if names != knownNames {
@@ -259,6 +308,7 @@ public final class RefreshCoordinator {
                 continue
             } catch {
                 modeIsStale = true
+                guard !refreshPending else { continue }
                 snapshot = nil
                 publishIfChanged(.unavailable)
             }
@@ -272,9 +322,9 @@ public final class RefreshCoordinator {
     private func subscriptionLoop() async {
         var attempt = 0
         while !Task.isCancelled {
-            for await _ in client.events() {
+            for await event in client.events() {
                 attempt = 0
-                nudge()
+                receive(event)
             }
             guard !Task.isCancelled else { return }
             // Subscription ended: AeroSpace quit or restarted. Show it, then reconnect.

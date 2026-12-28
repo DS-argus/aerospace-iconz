@@ -160,7 +160,7 @@ private final class FakeClient: AeroSpaceClient, Sendable {
 
     private func subscriptionEnded() { state.withLock { $0.endedSubscriptions += 1 } }
 
-    func emit() { _ = state.withLock { $0.subscriptions.last }?.yield(AeroSpaceEvent()) }
+    func emit(_ event: AeroSpaceEvent = .windowDetected) { _ = state.withLock { $0.subscriptions.last }?.yield(event) }
     func endSubscription() { state.withLock { $0.subscriptions.last }?.finish() }
 
     /// These reads, started from now on, wait for `release(_:)`.
@@ -425,6 +425,7 @@ private func eventually(
         await first.value
 
         #expect(client.snapshotCalls == 2)
+        #expect(published.states.count == 1) // superseded snapshots must not reach the view
         guard case .workspaces(let groups, _) = published.states.last else {
             Issue.record("expected workspaces, got \(published.states)")
             return
@@ -437,6 +438,7 @@ private func eventually(
         let (coordinator, _) = makeCoordinator(client)
         try await coordinator.burst()
         #expect(client.snapshotCalls == 3)
+        #expect(client.modeCalls == 1)
     }
 
     @Test func followUpsAreTimedFromTheEventNotFromTheEndOfEachRefresh() async throws {
@@ -752,15 +754,49 @@ private func eventually(
         await eventually { clock.pendingDeadlines.contains(.seconds(120)) }
     }
 
-    @Test func eventReadsTheMode() async {
+    @Test func modeEventUsesPayloadWithoutSnapshotsAndWinsOverPendingRead() async {
+        let client = FakeClient()
+        client.mode = "main"
+        let (coordinator, published) = makeCoordinator(client)
+        await coordinator.refresh()
+        client.hold(.snapshot)
+        let refresh = Task { await coordinator.refresh() }
+        await eventually { client.modeCalls == 2 && client.snapshotCalls == 2 }
+        coordinator.receive(.modeChanged("service"))
+        #expect(published.states.last == .workspaces([focusedOne], mode: "service"))
+        client.release(.snapshot)
+        await refresh.value
+        #expect(published.states.last == .workspaces([focusedOne], mode: "service"))
+        #expect(client.modeCalls == 2)
+        #expect(client.snapshotCalls == 2)
+    }
+
+    @Test func rapidFocusEventsNeedOneDelayedSnapshotAndNoModeRead() async {
         let client = FakeClient(), clock = ManualClock()
         let coordinator = await start(client, clock)
         defer { coordinator.stop() }
-        clock.advance(by: .milliseconds(600))  // let the start-up burst finish
-        await eventually { client.modeCalls == 3 }
+        clock.advance(by: .milliseconds(600))
+        await coordinator.burstTask?.value
+        let calls = client.snapshotCalls
+        client.emit(.focusChanged)
+        client.emit(.focusChanged)
+        await eventually { clock.pendingDeadlines.contains(.milliseconds(700)) }
+        #expect(client.snapshotCalls == calls)
+        clock.advance(by: .milliseconds(100))
+        await eventually { client.snapshotCalls == calls + 1 }
+        #expect(client.modeCalls == 1)
+    }
 
-        client.emit()  // e.g. `mode-changed`
-        await eventually { client.modeCalls == 4 }
+    @Test func workspaceEventsReuseCachedModeAndRefreshImmediately() async {
+        let client = FakeClient(), clock = ManualClock()
+        let coordinator = await start(client, clock)
+        defer { coordinator.stop() }
+        clock.advance(by: .milliseconds(600))
+        await coordinator.burstTask?.value
+        let calls = client.snapshotCalls
+        client.emit(.focusedWorkspaceChanged)
+        await eventually { client.snapshotCalls == calls + 1 }
+        #expect(client.modeCalls == 1)
     }
 
     @Test func pollDoesNotReadTheMode() async {
@@ -768,12 +804,12 @@ private func eventually(
         let coordinator = await start(client, clock)
         defer { coordinator.stop() }
 
-        clock.advance(by: .milliseconds(600))  // the start-up burst reads it each time
+        clock.advance(by: .milliseconds(600))  // finish the start-up burst
         await eventually { client.snapshotCalls == 3 }
-        #expect(client.modeCalls == 3)
+        #expect(client.modeCalls == 1)
         clock.advance(by: .seconds(60) - .milliseconds(600))
         await eventually { client.snapshotCalls == 4 }
-        #expect(client.modeCalls == 3)
+        #expect(client.modeCalls == 1)
     }
 
     @Test func pausingStopsThePollAndResumingRefreshesAtOnce() async {

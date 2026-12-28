@@ -53,23 +53,24 @@ Everything goes through the public `aerospace` CLI.
   lines (`focus-changed`, `focused-workspace-changed`, `focused-monitor-changed`,
   `window-detected`, `binding-triggered`, `mode-changed`). Restarted if it exits, after
   1 / 2 / 5 / 10 s for consecutive failures; the first event after a restart resets the backoff.
-- **State:** on any event, full re-read (two or three CLI calls in parallel, ~15–18 ms each):
-  - `aerospace list-windows --all --json --format '%{window-id} %{app-bundle-id} %{app-name} %{app-pid} %{workspace}'`
-    (`--format` is required: plain `--json` omits bundle id and workspace)
-  - `aerospace list-workspaces --all --json --format '%{workspace} %{workspace-is-focused} %{workspace-is-visible}'`
-  - plus `aerospace list-modes --current --json` (the binding mode, for the mode badge) in
-    parallel, on every re-read except the idle poll's. Every mode change fires an event, so
-    the poll reuses the last mode; reading it there too cost ~0.3 % idle CPU (see Verified).
-    After a failed `list-*` read the next re-read, poll included, reads the mode again. The
-    mode is decoration: if only its read fails, the badge is hidden (the bar stays
-    available) until the next event re-reads it, so an unreadable mode costs no idle CPU.
+- **State:** batch the two reads below into one fixed `aerospace eval` expression.
+  Separate the JSON arrays with a standalone sentinel line. A CLI reporting
+  unsupported syntax (exit 2) falls back to separate reads. A timeout never
+  launches a second attempt.
+  - `list-workspaces --all --json` reports names, focus and visibility.
+  - `list-windows --all --json` requests explicit window IDs, bundle IDs, app
+    names, process IDs and workspace names. No window titles are needed here.
+  - Use mode event payloads and cache the result between mode changes. Read
+    the current mode on startup and resynchronization, not on every follow-up.
+  - A short focus-only burst needs one delayed snapshot. Workspace changes
+    refresh immediately, even when accompanied by a focus event.
   - Redraw only when the derived model differs.
   - Re-reads never overlap: one requested while another is in flight runs once, afterwards.
   - Every CLI call is killed after 2 s (`cliTimeout`), so a stuck `aerospace` can't stall
     the bar; the killed call counts as a failed read.
 - **Gap coverage** (AeroSpace has no window-closed / window-moved events):
   - NSWorkspace `didTerminateApplication`.
-  - Burst re-check at +100 ms and +500 ms after every event, timed from the event itself
+  - Burst re-check at +100 ms and +500 ms after topology changes, timed from the event itself
     (covers windows that are still listed when their event fires). A newer event restarts the burst.
   - Idle poll every 3 s. Stopped (no timer at all) while the displays sleep or the screen is
     locked (`com.apple.screenIsLocked` / `screenIsUnlocked` distributed notifications), and

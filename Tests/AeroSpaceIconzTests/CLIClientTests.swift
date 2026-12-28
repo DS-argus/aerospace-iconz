@@ -20,10 +20,10 @@ private func fakeAerospace(
     let script = """
     #!/bin/sh
     case "$*" in
-      "list-windows --all --json --format %{window-id} %{app-bundle-id} %{app-name} %{app-pid} %{workspace}")
-        \(hang) echo '[{"app-bundle-id":"a.b","app-name":"A","app-pid":1,"window-id":5,"workspace":"1"}]' ;;
-      "list-workspaces --all --json --format %{workspace} %{workspace-is-focused} %{workspace-is-visible}")
-        \(hang) echo '[{"workspace":"1","workspace-is-focused":true,"workspace-is-visible":true}]' ;;
+      'eval list-workspaces --all --json --format "%{workspace} %{workspace-is-focused} %{workspace-is-visible}"; echo -- __ICONZ__; list-windows --all --json --format "%{window-id} %{app-bundle-id} %{app-name} %{app-pid} %{workspace}"')
+        \(hang) echo '[{"workspace":"1","workspace-is-focused":true,"workspace-is-visible":true}]'
+        echo __ICONZ__
+        echo '[{"app-bundle-id":"a.b","app-name":"A","app-pid":1,"window-id":5,"workspace":"1"}]' ;;
       "list-modes --current --json")
         \(hang) \(modesFail ? "exit 1;" : "") echo '[{"mode-id":"service"}]' ;;
       "list-windows --workspace 1 --json --format %{window-id} %{app-bundle-id} %{app-name} %{app-pid} %{workspace} %{window-title}")
