@@ -6,7 +6,9 @@ extension CLIParsing {
         func command(_ args: [String]) -> String {
             args.dropLast().joined(separator: " ") + " \"" + (args.last ?? "") + "\""
         }
-        return ["eval", command(listWorkspacesArguments) + "; echo -- __ICONZ__%{window-id}; " + command(listWindowsArguments)]
+        // With no focused window AeroSpace drops the entire echo, including the separator.
+        let focus = "echo -- __ICONZ__%{window-id} || echo -- __ICONZ__"
+        return ["eval", [command(listWorkspacesArguments), focus, command(listWindowsArguments)].joined(separator: "; ")]
     }
 
     public static func batch(from data: Data) throws -> Snapshot {
