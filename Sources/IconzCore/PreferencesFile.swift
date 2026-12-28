@@ -50,6 +50,8 @@ public enum PreferencesFile {
                 case \Preferences.theme:
                     guard ["Nord", "System", "Catppuccin", "Tokyo Night", "Monochrome", "Custom"].contains(value)
                     else { throw Problem("Unknown theme.") }
+                case \Preferences.style:
+                    guard Preferences.styles.contains(value) else { throw Problem("Unknown workspace style.") }
                 case \Preferences.indicator:
                     guard ["Underline", "Dot", "Background", "Border", "Dim others", "None"].contains(value)
                     else { throw Problem("Unknown app indicator.") }
@@ -91,6 +93,7 @@ public enum PreferencesFile {
 
     private static var fields: [String: Field] { [
         "enabled": .flag(\.enabled), "startupHidden": .flag(\.startupHidden),
+        "style": .text(\.style), "hideInFullScreen": .flag(\.hideInFullScreen),
         "indicator": .text(\.indicator), "theme": .text(\.theme), "activeBorder": .text(\.activeBorder),
         "activeBorderWidth": .integer(\.activeBorderWidth, 0...6),
         "activeBackground": .text(\.activeBackground), "activeText": .text(\.activeText),

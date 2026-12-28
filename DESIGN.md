@@ -33,6 +33,10 @@ Hard requirements; everything below is how they're met.
   A 4 pt inset and a shared scale keep drawing and hit testing aligned. The
   background uses an active NSVisualEffectView with menu material and behind-window
   blending. The overlay inherits system appearance independently of Settings.
+  In full screen disable the blur and match the black backing behind the notch,
+  or hide the overlay when requested. Check each display on launch, Space and
+  screen changes, then once after 550 ms to allow transitions to settle.
+  The check uses on-screen bounds and layers 0 and -1, without capturing pixels.
 - Sample modifier flags every 20 ms to catch short taps. Check aggregate input ages
   only on a candidate release. Check menu visibility immediately on a toggle,
   render or screen change, with a 250 ms fallback. Two standalone
@@ -129,6 +133,13 @@ Geometry and typography
 defaults are in Preferences.swift and operational defaults in Config.swift.
 Primary display, 49 pt offset, 600 pt content budget, 18 pt icons and 24 pt
 pills are the initial values. Use the Appearance and Themes pages to change them.
+
+## Workspace styles
+
+Pill preserves the existing geometry. Underline and Minimal mark focus with
+an accent line. Segmented joins neighboring slots. Compact reduces metrics
+without overwriting preferences. Icon Only retains labels for empty spaces.
+The rendered frames still define the click targets.
 
 ## Focus indicator
 

@@ -1,3 +1,13 @@
+/// Each style changes only effective rendering metrics, never stored preferences.
+public enum WorkspaceStyle: String, CaseIterable, Sendable {
+    case pill = "Pill"
+    case underline = "Underline"
+    case minimal = "Minimal"
+    case segmented = "Segmented"
+    case iconOnly = "Icon Only"
+    case compact = "Compact"
+}
+
 /// Sizes in points. See `Config` for the values in use.
 public struct PillMetrics: Equatable, Sendable {
     public var iconSize: Double
@@ -30,6 +40,7 @@ public struct LayoutConfig: Equatable, Sendable {
     public var placeholderLabel: String
     /// Binding modes that get no badge.
     public var hiddenModes: Set<String>
+    public var style: WorkspaceStyle = .pill
     public var showMode = true
     public var showLabels = true
     public var clickIcons = true
@@ -135,7 +146,7 @@ public struct PillLayout: Equatable, Sendable {
             // The original name remains the click target. An empty pill always needs a label.
             let label = config.labels[name].flatMap { $0.isEmpty ? nil : $0 } ?? name
             return PillSource(
-                label: config.showLabels || apps.isEmpty ? label : "",
+                label: (config.showLabels && config.style != .iconOnly) || apps.isEmpty ? label : "",
                 workspace: workspace.name,
                 isFocused: workspace.isFocused,
                 emphasis: workspace.isFocused ? .fill : workspace.isVisible ? .outline : .none,

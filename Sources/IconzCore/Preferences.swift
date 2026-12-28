@@ -11,6 +11,9 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var font = "System"
     public var fontSize = 12
     public var bold = false
+    public static let styles = WorkspaceStyle.allCases.map(\.rawValue)
+    public var hideInFullScreen = false
+    public var style = "Pill"
     public var indicator = "Underline"
     public var iconSize = 18
     public var iconGap = 3

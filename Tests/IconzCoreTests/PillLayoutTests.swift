@@ -366,3 +366,55 @@ private func visibleGroup(_ name: String) -> WorkspaceGroup {
     #expect(layout.pills[0].overflow == 2)
     #expect(layout.target(atX: layout.frames[0].iconXs[1] + 3) == .select(.app(group.apps[3].key, on: "A")))
 }
+
+@Suite struct WorkspaceStyleTests {
+    @Test func iconOnlyHidesLabelsExceptForEmptyOrLabelOnlySpaces() {
+        var prefs = Preferences()
+        prefs.style = "Icon Only"
+        prefs.noIcons = ["B"]
+        prefs.labels = ["B": "Web"]
+        let groups = [group("T", apps: 2), group("B", apps: 1), group("9", apps: 0)]
+        let layout = PillLayout(groups: groups, config: prefs.config.layout, measure: measure)
+        #expect(layout.pills.map(\.label) == ["", "Web", "9"])
+        #expect(layout.frames[0].iconXs.first == Double(prefs.padding))
+    }
+
+    @Test func segmentedPillsTouchAtTheWorkspaceBoundary() {
+        var prefs = Preferences()
+        prefs.style = "Segmented"
+        let layout = PillLayout(groups: [group("1", apps: 1), group("2", apps: 1)],
+                                config: prefs.config.layout, measure: measure)
+        let boundary = layout.frames[0].width
+        #expect(layout.frames[1].x == boundary)
+        #expect(layout.target(atX: boundary - 0.1) == .select(.workspace("1")))
+        #expect(layout.target(atX: boundary) == .select(.workspace("2")))
+    }
+
+    @Test func compactUsesLessWidthWithoutChangingStoredSizes() {
+        var prefs = Preferences()
+        let items = [group("1", apps: 3), group("2", apps: 1)]
+        let original = PillLayout(groups: items, config: prefs.config.layout, measure: measure)
+        prefs.style = "Compact"
+        let compact = PillLayout(groups: items, config: prefs.config.layout, measure: measure)
+        #expect(compact.totalWidth < original.totalWidth)
+        #expect(prefs.config.layout.metrics.iconSize < Double(prefs.iconSize))
+        #expect(prefs.iconSize == 18)
+    }
+
+    @Test(arguments: ["Pill", "Underline", "Minimal", "Segmented", "Icon Only", "Compact"])
+    func focusedAppAndOverflowStayClickable(style: String) throws {
+        var prefs = Preferences()
+        prefs.style = style
+        prefs.maxIcons = 2
+        var focused = group("T", apps: 5, focused: true)
+        focused.apps[4].isFocused = true
+        let layout = PillLayout(groups: [group("1", apps: 1), focused],
+                                config: prefs.config.layout, measure: measure)
+        let frame = layout.frames[1]
+        let x = try #require(frame.iconXs.last)
+        #expect(layout.target(atX: x + prefs.config.layout.metrics.iconSize / 2) ==
+                .select(.app(focused.apps[4].key, on: "T")))
+        let overflow = try #require(frame.overflowX)
+        #expect(layout.target(atX: overflow + 1) == .windowMenu("T"))
+    }
+}

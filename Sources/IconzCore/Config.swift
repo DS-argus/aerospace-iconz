@@ -47,6 +47,24 @@ extension Preferences {
             placeholderLabel: "–",
             hiddenModes: ["main"]
         )
+        layout.style = WorkspaceStyle(rawValue: style) ?? .pill
+        switch layout.style {
+        case .segmented:
+            layout.metrics.pillSpacing = 0
+            layout.metrics.horizontalPadding = max(3, layout.metrics.horizontalPadding)
+        case .compact:
+            layout.metrics.pillHeight = max(14, (layout.metrics.pillHeight * 0.85).rounded())
+            layout.metrics.iconSize = min(layout.metrics.pillHeight, (layout.metrics.iconSize * 0.82).rounded())
+            layout.metrics.horizontalPadding = (layout.metrics.horizontalPadding * 0.5).rounded()
+            layout.metrics.pillSpacing = (layout.metrics.pillSpacing * 0.5).rounded()
+            layout.metrics.labelIconGap = (layout.metrics.labelIconGap * 0.5).rounded()
+            layout.metrics.iconGap = (layout.metrics.iconGap * 0.5).rounded()
+        case .minimal:
+            // Leave room for the leading active marker even with zero user padding.
+            layout.metrics.horizontalPadding = max(5, layout.metrics.horizontalPadding)
+        case .pill, .underline, .iconOnly:
+            break
+        }
         layout.showMode = showMode
         layout.showLabels = showLabels
         layout.labels = labels
@@ -62,7 +80,7 @@ extension Preferences {
                 reconnectBackoff: [.seconds(1), .seconds(2), .seconds(5), .seconds(10)],
                 windowMenuTimeout: .milliseconds(500)
             ),
-            labelFontSize: Double(fontSize),
+            labelFontSize: Double(layout.style == .compact ? max(8, fontSize - 1) : fontSize),
             labelFontWeight: bold ? 0.4 : 0.23,
             overflowLabelAlpha: 0.75,
             visibleStrokeWidth: Double(borderWidth),
