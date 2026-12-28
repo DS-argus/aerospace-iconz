@@ -18,6 +18,8 @@ final class PanelManager: NSObject {
     private var preferences = Preferences()
     private var panels: [WorkspacePanel] = []
     private var image: NSImage?
+    private var fullscreenDisplays: Set<CGDirectDisplayID> = []
+    private var settle: Task<Void, Never>?
     private var initial = true
     private var toggle = OptionToggle()
     private var modifier: NSEvent.ModifierFlags = .option
@@ -26,9 +28,10 @@ final class PanelManager: NSObject {
 
     override init() {
         super.init()
-        NotificationCenter.default.addObserver(self, selector: #selector(reposition),
+        fullscreenDisplays = FullScreenProbe.displays()
+        NotificationCenter.default.addObserver(self, selector: #selector(screenChanged),
             name: NSApplication.didChangeScreenParametersNotification, object: nil)
-        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(reposition),
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(screenChanged),
             name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
     }
 
@@ -64,7 +67,19 @@ final class PanelManager: NSObject {
         updateVisibility()
     }
 
-    @objc private func reposition() {
+    @objc private func screenChanged() {
+        fullscreenDisplays = FullScreenProbe.displays()
+        reposition()
+        // Space changes can precede the video window reaching its final bounds.
+        settle?.cancel()
+        settle = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(550)) } catch { return }
+            self?.fullscreenDisplays = FullScreenProbe.displays()
+            self?.reposition()
+        }
+    }
+
+    private func reposition() {
         let screens = NSScreen.screens
         let ids = screens.map(\.iconzDisplayID)
         let selected = MenuStrip.displayIndices(for: preferences.display, in: ids)
@@ -83,7 +98,9 @@ final class PanelManager: NSObject {
             panels.append(panel)
         }
         for (screen, panel) in zip(targets, panels) {
-            panel.place(on: screen, preferences: preferences)
+            let id = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
+            let full = id.map(fullscreenDisplays.contains) ?? false
+            panel.place(on: screen, preferences: preferences, fullScreen: full)
         }
         if panels.isEmpty {
             timer?.invalidate()
@@ -126,8 +143,10 @@ final class PanelManager: NSObject {
     private func updateVisibility() {
         let show = preferences.enabled && toggle.showWorkspaces &&
             (image?.size.width ?? 0) > 1 && NSMenu.menuBarVisible()
-        for panel in panels where show != panel.isVisible {
-            if show { panel.orderFrontRegardless() } else { panel.orderOut(nil) }
+        for panel in panels {
+            let visible = show && !(preferences.hideInFullScreen && panel.fullScreen)
+            guard panel.isVisible != visible else { continue }
+            if visible { panel.orderFrontRegardless() } else { panel.orderOut(nil) }
         }
     }
 }
@@ -135,6 +154,8 @@ final class PanelManager: NSObject {
 @MainActor
 final class WorkspacePanel: NSPanel {
     let stripView = StripView()
+    private let surface = NSVisualEffectView()
+    private(set) var fullScreen = false
 
     init() {
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
@@ -147,21 +168,30 @@ final class WorkspacePanel: NSPanel {
         level = .statusBar
         isOpaque = false
         backgroundColor = .clear
-        let surface = NSVisualEffectView()
+        let root = NSView()
         surface.material = .menu
         surface.blendingMode = .behindWindow
         surface.state = .active
-        contentView = surface
-        stripView.frame = surface.bounds
+        contentView = root
+        surface.frame = root.bounds
+        surface.autoresizingMask = [.width, .height]
+        root.addSubview(surface)
+        stripView.frame = root.bounds
         stripView.autoresizingMask = [.width, .height]
-        surface.addSubview(stripView)
+        root.addSubview(stripView)
     }
 
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 
-    func place(on screen: NSScreen, preferences: Preferences) {
+    func place(on screen: NSScreen, preferences: Preferences, fullScreen: Bool) {
+        if self.fullScreen != fullScreen {
+            self.fullScreen = fullScreen
+            surface.isHidden = fullScreen
+            backgroundColor = fullScreen ? .black : .clear
+            appearance = fullScreen ? NSAppearance(named: .darkAqua) : nil
+        }
         let height = max(screen.safeAreaInsets.top, NSStatusBar.system.thickness,
                          screen.frame.maxY - screen.visibleFrame.maxY)
         stripView.availableWidth = screen.auxiliaryTopLeftArea?.width ?? (screen.frame.width / 2)

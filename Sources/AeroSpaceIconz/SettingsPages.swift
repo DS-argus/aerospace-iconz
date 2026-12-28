@@ -157,6 +157,14 @@ struct SettingsPages: View {
 
     private var appearance: some View {
         Group {
+            section("Layout") {
+                row("Workspace style") {
+                    Picker("Workspace style", selection: $store.value.style) {
+                        ForEach(Preferences.styles, id: \.self) { Text($0).tag($0) }
+                    }.labelsHidden().frame(width: 154)
+                    resetPreference("Workspace style", \.style)
+                }
+            }
             section("Icons") {
                 row("Active app indicator") {
                     Picker("Active app indicator", selection: $store.value.indicator) {
@@ -444,6 +452,8 @@ struct SettingsPages: View {
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) {
                     _ in screens = NSScreen.screens
                 }
+                line
+                flag("Hide in full screen", \.hideInFullScreen, "Otherwise use a black background in full-screen Spaces.")
                 line
                 number("Left offset", \.offset, 0...300)
                 line

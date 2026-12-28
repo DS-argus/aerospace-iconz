@@ -74,6 +74,14 @@ and **⌘[** or **⌘]** to move through previously visited pages.
 These settings only change Iconz. Workspace names in AeroSpace and key bindings
 remain intact. Login registration is managed by macOS.
 
+### Layout and full screen
+
+Select Pill, Underline, Minimal, Segmented, Icon Only or Compact in Appearance.
+Adjust the active app marker independently. In a detected full-screen Space,
+the bar uses black instead of menu blur. Choose Displays → Hide in full screen
+to remove it entirely on that display. Detection uses window geometry, so a
+borderless app occupying the entire screen may also match.
+
 ### Restore an individual setting
 
 Click the circular arrow next to a control to restore its factory value. It is
