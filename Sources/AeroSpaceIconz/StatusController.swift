@@ -30,7 +30,6 @@ final class StatusController: NSObject {
         super.init()
 
         panel.stripView.onClick = { [weak self] x, secondary in self?.clicked(x, secondary: secondary) }
-        panel.stripView.onReveal = { [weak self] in self?.panel.revealMenu() }
         render(.unavailable)
     }
 
@@ -100,7 +99,6 @@ final class StatusController: NSObject {
             addItems(for: windows, to: menu)
             menu.addItem(.separator())
         }
-        menu.addItem(withTitle: "Show App Menu for 8 Seconds", action: #selector(reveal), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Refresh", action: #selector(refresh), keyEquivalent: "").target = self
         let launchAtLogin = LaunchAtLoginItem(status: SMAppService.mainApp.status)
         let login = menu.addItem(withTitle: launchAtLogin.title, action: #selector(toggleLaunchAtLogin), keyEquivalent: "")
@@ -144,7 +142,7 @@ final class StatusController: NSObject {
         onChooseWindow?(window.id, window.workspace)
     }
 
-    @objc private func reveal() { panel.revealMenu() }
+    func restoreWorkspaces() { panel.restoreWorkspaces() }
     @objc private func refresh() { onRefresh?() }
 
     @objc private func toggleLaunchAtLogin() {

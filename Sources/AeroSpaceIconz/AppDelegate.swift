@@ -32,6 +32,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         coordinator.start()
     }
 
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        status?.restoreWorkspaces()
+        return false
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         coordinator.stop()
         Subscriptions.terminateAll()

@@ -4,10 +4,10 @@ A personal fork of [AeroSpaceIconz](https://github.com/ankondeadlarx/aerospace-i
 The workspace strip sits beside  on the primary display. It covers the active
 app's menu titles and leaves the macOS status area on the right available.
 
-**Hold Fn (Globe) or Control + Option** to reveal the app menus. Release
-to restore workspaces. For mouse-only access, click the blank area after
-the last pill or right-click and choose **Show App Menu for 8 Seconds**.
-You can also quit the app from that menu to restore the native menu bar.
+**Tap Option (Alt) twice** to switch between workspaces and app menus.
+Release the key twice within 450 ms. The selection stays until the next
+double tap. Opening AeroSpaceIconz again restores the workspaces.
+Clicking empty space has no effect.
 
 The strip uses a nonactivating Nord panel and displays the icons of the apps
 in each workspace. Keep the macOS menu bar visible for normal desktop use.
@@ -58,7 +58,7 @@ AeroSpace has its own menu bar icon. If you want only this one, hide AeroSpace's
 ## Configure
 
 Adjust pill metrics in [`Sources/IconzCore/Config.swift`](Sources/IconzCore/Config.swift):
-sizes, icon cap, maximum width, timings and colors. See [MenuStrip.swift](Sources/IconzCore/MenuStrip.swift) for placement and [WorkspacePanel.swift](Sources/AeroSpaceIconz/WorkspacePanel.swift) for the panel and reveal keys. Edit it, then run `make install`.
+sizes, icon cap, maximum width, timings and colors. See [MenuStrip.swift](Sources/IconzCore/MenuStrip.swift) for placement and [WorkspacePanel.swift](Sources/AeroSpaceIconz/WorkspacePanel.swift) for the panel and [OptionToggle.swift](Sources/IconzCore/OptionToggle.swift) for the gesture. Edit it, then run `make install`.
 
 ## Uninstall
 

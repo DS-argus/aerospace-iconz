@@ -17,10 +17,12 @@ import IconzCore
         #expect(strip.panelX(200) == 104)
     }
 
-    @Test func releasingKeyRestoresStrip() {
-        #expect(MenuStrip.shouldShow(fn: false, alternate: false, paused: false))
-        #expect(!MenuStrip.shouldShow(fn: true, alternate: false, paused: false))
-        #expect(!MenuStrip.shouldShow(fn: false, alternate: true, paused: false))
-        #expect(!MenuStrip.shouldShow(fn: false, alternate: false, paused: true))
+    @Test func blankSpaceIsInertForBothButtons() {
+        let strip = MenuStrip(availableWidth: 600, imageWidth: 250)
+        #expect(strip.hit(3) == nil)
+        #expect(strip.hit(4) == 0)
+        #expect(strip.hit(253) == 249)
+        #expect(strip.hit(254) == nil)
+        #expect(strip.hit(430) == nil)
     }
 }

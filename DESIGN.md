@@ -18,8 +18,8 @@ Hard requirements; everything below is how they're met.
 2. Runs on macOS 15 Sequoia with SIP enabled. No private APIs, no SIP changes.
 3. Works with stock AeroSpace (not a fork), installed via Homebrew.
 4. Light on CPU and battery while idle.
-5. Reserve the Apple menu and right-side status items. Hold Fn or Control + Option
-   to expose the active app menus. Keep the panel out of the key window chain.
+5. Reserve the Apple menu and right-side status items. Double-tap Option
+   to switch between the strip and the active app menus. Keep the panel out of the key window chain.
 6. Each workspace is a pill holding the icons of the apps with windows on it; the
    focused workspace is highlighted; clicking a workspace switches to it.
 7. The AeroSpace CLI sits behind one seam, so the workspace/app model and its logic
@@ -31,9 +31,10 @@ Hard requirements; everything below is how they're met.
   It covers the menu titles from x = 49 pt to the notch or center of the screen.
   A 4 pt inset and a shared scale keep drawing and hit testing aligned. The
   background is opaque Nord polar night (#2E3440) with dark appearance.
-- Check aggregate modifier flags every 80 ms. Hide the panel while Fn or
-  Control + Option is held, and when the system menu bar is hidden. A click
-  in the trailing space or a menu command exposes app menus for 8 seconds.
+- Sample modifier state and aggregate input counts every 20 ms. Two standalone
+  Option taps (each up to 300 ms, releases within 450 ms) toggle the panel.
+  Other modifiers, key presses, clicks and scroll events cancel the sequence.
+  No individual key codes or text are read. Reopening the app restores the strip.
 - App: `AeroSpaceIconz.app`, bundle id `local.aerospace-iconz`, installed to `~/Applications`.
 - App icon (seen in Launchpad, Finder, Spotlight, Login Items; never in the Dock): the
   focused pill "2" with three app tiles (orange, blue, purple), floating on a navy-to-plum
@@ -136,7 +137,7 @@ Exact values live in `Config.swift`.
 ## Interaction
 
 - Left-click pill → switch workspace. A click in the gap between pills goes to the nearer
-  one; empty space beyond the pills reveals the menu. The mode badge and the placeholder do nothing.
+  one; empty space outside the image ignores clicks. The mode badge and the placeholder do nothing.
 - Left-click an icon (the icon plus half the icon gap on each side) → focus that app's
   oldest window (lowest id) on that workspace. If one of that app's windows there is
   already focused, focus its next one instead, wrapping around. If the focused window can't
@@ -157,7 +158,7 @@ Exact values live in `Config.swift`.
     focus fails, it switches to the workspace instead, as an icon click does.
   - No windows (only the focused workspace can be empty): a disabled "No windows" row.
     Windows not read: a disabled "Couldn't read windows" row.
-  - Then a separator and the global items: Show App Menu for 8 Seconds, Refresh, Launch at Login (`SMAppService.mainApp`),
+  - Then a separator and the global items: Refresh, Launch at Login (`SMAppService.mainApp`),
     a separator, Quit.
   - Launch at Login is checked when enabled. When macOS needs the user to allow it, it shows
     mixed with "(Allow in System Settings…)" and opens Login Items. A failed toggle shows an alert.

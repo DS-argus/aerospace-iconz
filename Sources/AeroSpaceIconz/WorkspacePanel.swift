@@ -5,7 +5,14 @@ import IconzCore
 @MainActor
 final class WorkspacePanel: NSPanel {
     let stripView = StripView()
-    private var revealUntil: ContinuousClock.Instant = .now
+    private var toggle = OptionToggle()
+    private var lastInput = inputCount()
+
+    // Aggregate counts reject shortcuts and clicks without inspecting individual events.
+    private static func inputCount() -> UInt32 {
+        [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel]
+            .reduce(0) { $0 &+ CGEventSource.counterForEventType(.combinedSessionState, eventType: $1) }
+    }
     private var timer: Timer?
 
     init() {
@@ -25,11 +32,11 @@ final class WorkspacePanel: NSPanel {
         reposition()
 
         // Sample only aggregate modifier state. No key logger, event tap or Accessibility prompt.
-        let poll = Timer(timeInterval: 0.08, repeats: true) { [weak self] timer in
+        let poll = Timer(timeInterval: 0.02, repeats: true) { [weak self] timer in
             guard let self else { timer.invalidate(); return }
-            MainActor.assumeIsolated { self.updateVisibility() }
+            MainActor.assumeIsolated { self.sampleModifiers() }
         }
-        poll.tolerance = 0.015
+        poll.tolerance = 0.004
         RunLoop.main.add(poll, forMode: .common)
         timer = poll
     }
@@ -51,16 +58,23 @@ final class WorkspacePanel: NSPanel {
         updateVisibility()
     }
 
-    func revealMenu() {
-        revealUntil = .now.advanced(by: .seconds(8))
+    func restoreWorkspaces() {
+        toggle = OptionToggle()
+        updateVisibility()
+    }
+
+    private func sampleModifiers() {
+        let flags = NSEvent.modifierFlags
+        let count = Self.inputCount()
+        let chord = !flags.intersection([.command, .shift, .control, .function]).isEmpty
+        toggle.sample(option: flags.contains(.option), interrupted: chord || count != lastInput,
+                      at: ProcessInfo.processInfo.systemUptime)
+        lastInput = count
         updateVisibility()
     }
 
     private func updateVisibility() {
-        let flags = NSEvent.modifierFlags
-        let show = MenuStrip.shouldShow(fn: flags.contains(.function),
-            alternate: flags.contains([.control, .option]), paused: .now < revealUntil)
-            && NSMenu.menuBarVisible()
+        let show = toggle.showWorkspaces && NSMenu.menuBarVisible()
         guard show != isVisible else { return }
         if show { orderFrontRegardless() } else { orderOut(nil) }
     }
@@ -71,7 +85,6 @@ final class StripView: NSView {
     var image: NSImage? { didSet { needsDisplay = true } }
     var availableWidth: CGFloat = 0
     var onClick: ((CGFloat, Bool) -> Void)?
-    var onReveal: (() -> Void)?
     var strip: MenuStrip { MenuStrip(availableWidth: availableWidth, imageWidth: Double(image?.size.width ?? 0)) }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -89,13 +102,7 @@ final class StripView: NSView {
 
     private func handle(_ event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
-        guard bounds.contains(point), let image else { return }
-        let x = strip.imageX(point.x)
-        let secondary = event.type == .rightMouseUp || event.modifierFlags.contains(.control)
-        if !secondary && !(0..<image.size.width).contains(x) {
-            onReveal?()
-        } else {
-            onClick?(x, secondary)
-        }
+        guard bounds.contains(point), let x = strip.hit(point.x) else { return }
+        onClick?(x, event.type == .rightMouseUp || event.modifierFlags.contains(.control))
     }
 }
