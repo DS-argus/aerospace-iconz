@@ -6,7 +6,7 @@ app's menu titles and leaves the macOS status area on the right available.
 
 **Tap Option (Alt) twice** to switch between workspaces and app menus.
 Release the key twice within 450 ms. The selection stays until the next
-double tap. Opening AeroSpaceIconz again restores the workspaces.
+double tap. Reopening the app restores the strip if enabled and opens Settings.
 Clicking empty space has no effect.
 
 The strip uses a nonactivating Nord panel and displays the icons of the apps
@@ -16,7 +16,7 @@ in each workspace. Keep the macOS menu bar visible for normal desktop use.
 - **One pill per workspace with windows**, plus the one you're on even when it's empty. The
   focused workspace is filled; one visible on another monitor is outlined.
 - **One icon per app**, in a stable order: up to 4 per pill, then `+N`. If the bar gets
-  wider than 500 pt, other pills drop to fewer icons first.
+  wider than 600 pt, other pills drop to fewer icons first.
 - **Light when idle**: it listens to `aerospace subscribe` and polls only every 3 s as a
   safety net, and not at all while the screen is locked or asleep.
 - **Stock AeroSpace, public APIs only**: it uses just the `aerospace` CLI, needs no changes
@@ -26,8 +26,8 @@ in each workspace. Keep the macOS menu bar visible for normal desktop use.
 
 - macOS 15 Sequoia or later
 - [AeroSpace](https://github.com/nikitabobko/AeroSpace) installed with Homebrew
-  (tested with 0.21.3-Beta)
-- Xcode Command Line Tools with Swift 6 (`xcode-select --install`); Xcode itself isn't needed
+  (tested with 0.23.0-Beta)
+- Xcode Command Line Tools with Swift 6.4 (`xcode-select --install`); Xcode itself isn't needed
 
 ## Install
 
@@ -50,24 +50,63 @@ AeroSpace has its own menu bar icon. If you want only this one, hide AeroSpace's
 - **Click** a pill to switch to that workspace, or an app's icon to focus its window there
   (click again to cycle through that app's windows).
 - **Right-click** (or Ctrl-click) a pill for a menu of that workspace's windows; choose one
-  to focus it. Clicking a pill's `+N` opens the same menu. Below the windows are **Refresh**,
+  to focus it. Clicking a pill's `+N` opens the same menu. Below the windows are **Settings…**, **Refresh**,
   **Launch at Login** and **Quit**.
 - While AeroSpace isn't running, the item shows a dimmed `–` and reconnects by itself
   once AeroSpace is back.
 
-## Configure
+## Settings
 
-Adjust pill metrics in [`Sources/IconzCore/Config.swift`](Sources/IconzCore/Config.swift):
-sizes, icon cap, maximum width, timings and colors. See [MenuStrip.swift](Sources/IconzCore/MenuStrip.swift) for placement and [WorkspacePanel.swift](Sources/AeroSpaceIconz/WorkspacePanel.swift) for the panel and [OptionToggle.swift](Sources/IconzCore/OptionToggle.swift) for the gesture. Edit it, then run `make install`.
+Right-click a workspace and choose **Settings…**, or reopen the app from
+Applications. With Iconz active, use **⌘,** for Settings, **⌘F** for search,
+and **⌘[** or **⌘]** to move through previously visited pages.
 
-## Uninstall
+| Page | Controls |
+| --- | --- |
+| General | Login, initial visibility, bar visibility, mode badge and connection status |
+| Appearance | Live preview, icon size, spacing, opacity, workspace shape and typography |
+| Themes | Nord, System, Catppuccin, Tokyo Night, Monochrome and custom colors |
+| Workspaces | Drag by the handle to reorder. Set a display name, accent, icon limit and visibility per workspace. Hide app icons by name or bundle identifier. |
+| Shortcuts | Double-tap modifier, timing and icon click behavior |
+| Displays | Primary, all or a specific screen, left offset and preferred content width |
+| Advanced | File location, import, export, reset, refresh interval and CLI timeout |
 
-```bash
-make uninstall
+These settings only change Iconz. Workspace names in AeroSpace and key bindings
+remain intact. Login registration is managed by macOS.
+
+### Editing the file
+
+Settings are saved automatically in `~/.config/aerospace-iconz/config.toml`
+(or `$XDG_CONFIG_HOME/aerospace-iconz/config.toml`). For example, a partial file can look like this.
+
+```toml
+iconSize = 18
+showEmpty = false
+toggleKey = "Option"
+doubleTapMS = 450
+order = ["1", "2", "B"]
+excludedApps = ["com.apple.finder"]
+
+[labels]
+"1" = "Dev"
+
+[accents]
+"1" = "#A3BE8C"
+
+[iconLimits]
+"1" = 6
 ```
 
-If you turned on Launch at Login, turn it off from the menu first, or remove it from
-System Settings › General › Login Items.
+Use one assignment per line, decimal numbers, booleans, quoted strings,
+single-line arrays of strings and the three tables above. The supported
+keys and ranges are in [PreferencesFile.swift](Sources/IconzCore/PreferencesFile.swift).
+Colors use `#RRGGBB`. Choosing a preset writes its four colors. When editing
+by hand, change the color values themselves and set `theme = "Custom"`.
+
+External saves reload automatically. An invalid file shows a warning in
+Settings and the running app keeps its last valid values. Fix the file
+and save again. A concurrent edit on disk takes priority over unsaved UI
+changes. Use Advanced → Export to save a portable copy.
 
 ## Develop
 

@@ -1,5 +1,6 @@
-/// Every tunable in one place. Edit and rebuild (`make install`).
+/// Runtime snapshot derived from user preferences and fixed operational defaults.
 public struct Config: Sendable {
+    public var preferences = Preferences()
     public var layout: LayoutConfig
     public var timing: Timing
 
@@ -8,8 +9,6 @@ public struct Config: Sendable {
     public var labelFontWeight: Double
     /// Opacity of the `+N` overflow label, relative to the label color.
     public var overflowLabelAlpha: Double
-    /// Fill of the focused pill, as a fraction of the menu bar's label color.
-    public var focusedFillAlpha: Double
     /// Outline of a pill visible on another monitor.
     public var visibleStrokeWidth: Double
     public var visibleStrokeAlpha: Double
@@ -32,37 +31,51 @@ public struct Config: Sendable {
     /// Normal calls take ~15 ms.
     public var cliTimeout: Duration
 
-    public static let standard = Config(
-        layout: LayoutConfig(
+    public static let standard = Preferences().config
+}
+
+extension Preferences {
+    public var config: Config {
+        var layout = LayoutConfig(
             metrics: PillMetrics(
-                iconSize: 20, iconGap: 2, labelIconGap: 4, horizontalPadding: 6,
-                pillHeight: 24, cornerRadius: 6, pillSpacing: 6
+                iconSize: Double(min(iconSize, pillHeight)), iconGap: Double(iconGap),
+                labelIconGap: Double(labelGap), horizontalPadding: Double(padding),
+                pillHeight: Double(pillHeight), cornerRadius: Double(radius), pillSpacing: Double(spacing)
             ),
-            maxIconsPerPill: 4,
-            maxTotalWidth: 500,
+            maxIconsPerPill: max(1, maxIcons),
+            maxTotalWidth: Double(maxWidth),
             placeholderLabel: "–",
             hiddenModes: ["main"]
-        ),
-        timing: Timing(
-            burstDelays: [.milliseconds(100), .milliseconds(500)],
-            pollInterval: .seconds(3),
-            reconnectBackoff: [.seconds(1), .seconds(2), .seconds(5), .seconds(10)],
-            windowMenuTimeout: .milliseconds(500)
-        ),
-        labelFontSize: 12,
-        labelFontWeight: 0.23,
-        overflowLabelAlpha: 0.55,
-        focusedFillAlpha: 0.2,
-        visibleStrokeWidth: 1,
-        visibleStrokeAlpha: 0.35,
-        unavailableAlpha: 0.4,
-        iconRetryDelay: .seconds(1),
-        iconRetryLimit: 5,
-        windowMenuTitleLength: 60,
-        windowMenuIconSize: 16,
-        aerospaceExecutableCandidates: ["/opt/homebrew/bin/aerospace", "/usr/local/bin/aerospace"],
-        cliTimeout: .seconds(2)
-    )
+        )
+        layout.showMode = showMode
+        layout.showLabels = showLabels
+        layout.labels = labels
+        layout.noIcons = Set(noIcons)
+        layout.iconLimits = iconLimits
+        layout.clickIcons = clickIcons
+        return Config(
+            preferences: self,
+            layout: layout,
+            timing: Timing(
+                burstDelays: [.milliseconds(100), .milliseconds(500)],
+                pollInterval: .seconds(pollSeconds),
+                reconnectBackoff: [.seconds(1), .seconds(2), .seconds(5), .seconds(10)],
+                windowMenuTimeout: .milliseconds(500)
+            ),
+            labelFontSize: Double(fontSize),
+            labelFontWeight: bold ? 0.4 : 0.23,
+            overflowLabelAlpha: 0.75,
+            visibleStrokeWidth: Double(borderWidth),
+            visibleStrokeAlpha: 0.8,
+            unavailableAlpha: 0.4,
+            iconRetryDelay: .seconds(1),
+            iconRetryLimit: 5,
+            windowMenuTitleLength: 60,
+            windowMenuIconSize: 16,
+            aerospaceExecutableCandidates: ["/opt/homebrew/bin/aerospace", "/usr/local/bin/aerospace"],
+            cliTimeout: .milliseconds(timeoutMS)
+        )
+    }
 }
 
 public struct Timing: Sendable {

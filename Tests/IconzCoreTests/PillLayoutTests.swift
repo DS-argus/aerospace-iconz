@@ -290,4 +290,71 @@ private func visibleGroup(_ name: String) -> WorkspaceGroup {
         #expect(metrics.pillHeight <= 24)
         #expect(metrics.iconSize <= metrics.pillHeight)
     }
+
+    @Test func configUsesPreferencesForGeometryAndTiming() {
+        var prefs = Preferences()
+        prefs.pollSeconds = 7
+        prefs.timeoutMS = 1550
+        prefs.iconSize = 19
+        prefs.iconGap = 4
+        let config = prefs.config
+        #expect(config.preferences == prefs)
+        #expect(config.layout.metrics.iconSize == 19)
+        #expect(config.layout.metrics.iconGap == 4)
+        #expect(config.timing.pollInterval == .seconds(7))
+        #expect(config.cliTimeout == .milliseconds(1550))
+    }
+
+    @Test func customLabelsAndHiddenIconsPreserveWorkspaceIdentity() {
+        var prefs = Preferences()
+        prefs.labels = ["B": "Web"]
+        prefs.noIcons = ["B"]
+        prefs.showMode = false
+        let layout = PillLayout(groups: [group("B", apps: 4)], mode: "service",
+                                config: prefs.config.layout, measure: measure)
+        #expect(layout.pills.map(\.label) == ["Web"])
+        #expect(layout.pills[0].icons.isEmpty)
+        #expect(layout.pills[0].overflow == 0)
+        #expect(layout.target(atX: 10) == .select(.workspace("B")))
+    }
+
+    @Test func hiddenLabelsRemoveGapButKeepEmptySpacesClickable() {
+        var prefs = Preferences()
+        prefs.showLabels = false
+        prefs.noIcons = ["3"]
+        prefs.clickIcons = false
+        let layout = PillLayout(groups: [group("1", apps: 1), group("2", apps: 0), group("3", apps: 1)],
+                                config: prefs.config.layout, measure: measure)
+        #expect(layout.pills.map(\.label) == ["", "2", "3"])
+        #expect(layout.frames[0].iconXs == [Double(prefs.padding)])
+        #expect(layout.target(atX: 12) == .select(.workspace("1")))
+    }
+
+    @Test func individualWindowIconFocusesItsWindow() {
+        var item = group("T", apps: 1)
+        item.apps[0].windowId = 123
+        let layout = PillLayout(groups: [item], config: config(), measure: measure)
+        #expect(layout.target(atX: 20) == .select(.window(123, on: "T")))
+    }
+
+    @Test func allHiddenWorkspacesKeepMenuReachable() {
+        let layout = PillLayout(groups: [], config: config(), measure: measure)
+        #expect(layout.pills.map(\.label) == ["–"])
+        #expect(layout.pills[0].workspace == nil)
+        #expect(layout.totalWidth > 0)
+    }
+
+    @Test func perWorkspaceCapsCanRaiseOrLowerTheDefaultAndShrinkOffFocus() {
+        var prefs = Preferences()
+        prefs.maxIcons = 2
+        prefs.iconLimits = ["1": 5, "2": 1, "3": 4]
+        let groups = [group("1", apps: 7, focused: true), group("2", apps: 3),
+                      group("3", apps: 6), group("4", apps: 4)]
+        let wide = PillLayout(groups: groups, config: prefs.config.layout, measure: measure)
+        #expect(wide.pills.map(\.icons.count) == [5, 1, 4, 2])
+        #expect(wide.pills.map(\.overflow) == [2, 2, 2, 2])
+        prefs.maxWidth = 120
+        let narrow = PillLayout(groups: groups, config: prefs.config.layout, measure: measure)
+        #expect(narrow.pills.map(\.icons.count) == [5, 1, 1, 1])
+    }
 }

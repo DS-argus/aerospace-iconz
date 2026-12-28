@@ -21,7 +21,7 @@ enum DebugRender {
     /// If `flag <argument>` was passed, runs `body` with the argument and exits with its status.
     private static func run(_ flag: String, _ body: @escaping @MainActor (String, Config, CLIClient) async -> Int32) {
         guard let argument = value(after: flag) else { return }
-        let config = Config.standard
+        let config = SettingsStore(watch: false).value.config
         let client = CLIClient(candidates: config.aerospaceExecutableCandidates, timeout: config.cliTimeout)
         Task { @MainActor in exit(await body(argument, config, client)) }
         NSApplication.shared.run()
@@ -48,7 +48,9 @@ enum DebugRender {
         let modeOverride = value(after: "--mode")
 
         var state = BarState.unavailable
-        await makeCoordinator(config, client) { state = $0 }.refresh()
+        let coordinator = makeCoordinator(config, client) { state = $0 }
+        coordinator.apply(config.preferences)
+        await coordinator.refresh()
         if state == .unavailable { print("AeroSpace not reachable: rendering the placeholder.") }
         if let modeOverride, case .workspaces(let groups, _) = state { state = .workspaces(groups, mode: modeOverride) }
 

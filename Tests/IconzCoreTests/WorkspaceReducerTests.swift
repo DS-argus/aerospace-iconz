@@ -134,4 +134,48 @@ private func appNames(_ groups: [WorkspaceGroup]) -> [String: [String]] {
     @Test func appKeyFallsBackToTheAppName() {
         #expect(AppKey(bundleId: nil, appName: "Tool").rawValue == "Tool")
     }
+
+    @Test func customOrderWinsAndHiddenIncludesTheFocusedWorkspace() {
+        let snapshot = Snapshot(
+            workspaces: [ws("1"), ws("2", focused: true), ws("B"), ws("A")],
+            windows: [win(3, "Rex", on: "2")]
+        )
+        var reducer = WorkspaceReducer()
+        var preferences = Preferences()
+        preferences.showEmpty = true
+        preferences.hidden = ["2"]
+        preferences.order = ["B", "2", "unknown", "B"]
+        let groups = reducer.groups(for: snapshot, preferences: preferences)
+        #expect(groups.map(\.workspace.name) == ["B", "1", "A"])
+        preferences.showEmpty = false
+        #expect(reducer.groups(for: snapshot, preferences: preferences).isEmpty)
+    }
+
+    @Test func excludesByAppNameOrBundleIDWithoutLosingFocus() {
+        let snapshot = Snapshot(workspaces: [ws("1"), ws("2", focused: true)], windows: [
+            WindowInfo(id: 1, appBundleId: "com.example.A", appName: "First", appPid: 11, workspace: "1"),
+            WindowInfo(id: 2, appBundleId: "com.example.B", appName: "Second", appPid: 12, workspace: "2")
+        ])
+        var preferences = Preferences()
+        preferences.excludedApps = ["first", "com.example.b"]
+        var reducer = WorkspaceReducer()
+        let groups = reducer.groups(for: snapshot, preferences: preferences)
+        #expect(groups.map(\.workspace.name) == ["2"])
+        #expect(groups.first?.apps == [])
+    }
+
+    @Test func disablingDeduplicationKeepsPerWindowTargetsAndAppOrder() {
+        let snapshot = Snapshot(workspaces: [ws("1")], windows: [
+            win(3, "Rex", on: "1"), win(2, "Finder", on: "1"), win(1, "Rex", on: "1")
+        ])
+        var reducer = WorkspaceReducer()
+        var preferences = Preferences()
+        preferences.deduplicate = false
+        let groups = reducer.groups(for: snapshot, preferences: preferences)
+        #expect(appNames(groups)["1"] == ["Rex", "Rex", "Finder"])
+        #expect(groups.first?.apps.compactMap(\.windowId) == [1, 3, 2])
+        let collapsed = reducer.groups(for: snapshot)
+        #expect(appNames(collapsed)["1"] == ["Rex", "Finder"])
+        #expect(collapsed.first?.apps.compactMap(\.windowId) == [])
+    }
 }

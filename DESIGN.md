@@ -7,7 +7,7 @@ A left-aligned menu bar overlay that shows, for each AeroSpace workspace, the
 icons of the apps with windows on it. Click a workspace to switch to it.
 
 Target: macOS 15 Sequoia, SIP on, no private APIs, stock AeroSpace (Homebrew,
-verified against 0.21.3-Beta).
+verified against 0.23.0-Beta).
 
 ## Requirements
 
@@ -27,7 +27,8 @@ Hard requirements; everything below is how they're met.
 
 ## Shape
 
-- One borderless, nonactivating `NSPanel` at status level on the primary display.
+- One nonactivating borderless panel per selected display with a menu bar.
+  The default is the primary display. Specific displays use UUIDs with a primary fallback.
   It covers the menu titles from x = 49 pt to the notch or center of the screen.
   A 4 pt inset and a shared scale keep drawing and hit testing aligned. The
   background is opaque Nord polar night (#2E3440) with dark appearance.
@@ -92,47 +93,32 @@ Everything goes through the public `aerospace` CLI.
   the menu pops up a run loop pass after the read), so repeated clicks open one menu. Costs
   nothing while idle.
 
-## What's shown
+## Settings and display
 
-- One pill per **non-empty** workspace, plus the **focused** workspace even if empty
-  (name only). Order = AeroSpace's `list-workspaces` order.
-- Pill = workspace name label + app icons.
-  - Deduped: one icon per app (bundle id).
-  - Icon order = first time that app appeared on that workspace (stable across refreshes).
-    Apps new in the same read are ordered by their oldest window id (a proxy for creation
-    order); an app that leaves and comes back goes to the end.
-  - Max 4 icons per pill, then `+N`.
-  - Every window in `list-windows` counts (floating, minimized, hidden).
-- **Width budget:** if the total width exceeds `maxTotalWidth` (500 pt), lower the
-  per-pill icon cap for non-focused pills 4 → 3 → 2 → 1 until it fits. The focused pill keeps 4.
-- **Mode badge:** while AeroSpace's binding mode is not in `hiddenModes` (default `main`),
-  a badge pill with the mode name comes before the first workspace pill. It counts toward
-  the width budget but has no icons, so it's never shrunk. Clicking it does nothing.
-- **Multi-monitor:** one item, all workspaces. Focused = fill; a non-empty workspace visible
-  on another monitor = outline. An empty workspace on another monitor is hidden like any
-  other empty one: the only empty pill ever shown is the focused workspace.
+A SwiftUI settings view lives in a lazy AppKit panel, released on close.
+Reopening Iconz or choosing Settings from the workspace menu opens it.
+The sidebar filters by category and keywords. Preview uses the actual bar image.
+SettingsStore holds one Preferences value. UI writes are coalesced for 220 ms.
+A directory watcher reloads external saves, including atomic replacements.
+Invalid TOML leaves the active settings intact. The schema accepts single-line
+values and three keyed tables. See README for syntax and examples.
 
-## Visual style
+The coordinator caches its last snapshot and reduces it again for changes to
+workspace visibility, app exclusions, ordering or deduplication. Timing and timeout
+changes restart the subscription after a short delay. One modifier sampler drives
+all attached panels. Login registration remains outside the TOML file.
 
-Exact values live in `Config.swift`.
+By default show occupied workspaces and the focused workspace, one icon per app,
+in stable arrival order. With deduplication off, icons select individual windows.
+Labels and accents only affect rendering. Real IDs drive workspace and window actions.
+The focused pill keeps its icon limit while other pills shrink towards one icon
+when over the width budget. The panel scales the image and hit coordinates together.
+Empty pills retain their label. A mode badge and overflow menus remain available.
 
-- Icons 20 pt, 2 pt gap, 4 pt between label and first icon; pills 24 pt tall (the full
-  height of the status item, see Verified), 6 pt horizontal padding, 6 pt corner radius,
-  6 pt between pills. Chosen over 16 pt icons (v1) and four other styles (tabs, segmented
-  control, overlapping stacks, number badged on the icon) from a prototype kept on branch
-  `prototype/menubar-styles`.
-- Label: system font 12 pt, medium, monospaced digits. `+N` at 55 % of the label color.
-- Focused pill: fill with menu bar label color at ~20 % alpha. Visible-not-focused:
-  1 pt stroke at 35 %. Others: no fill. Icons always full color. Placeholder: whole image at 40 %.
-- Mode badge: same size and corner radius as a pill, `systemOrange` fill, white label.
-- Rendered as one `NSImage` (drawing-handler based, so system colors resolve at draw time)
-  on the strip view, with dark appearance for legibility.
-  `PillLayout` computes every position (pill, label, each icon, `+N`); the renderer only
-  paints at those positions, and clicks are mapped to pills with the same layout (including
-  the strip inset and scale), so drawing and hit-testing can't drift apart.
-- Icons from `NSRunningApplication` (by pid), else the installed app (by bundle id),
-  cached by app key. An icon not available yet (app still launching) is drawn as the
-  generic app icon and looked up again: redraw every 1 s, up to 5 times per state.
+The default Nord palette uses #2E3440 and #88C0D0. Geometry and typography
+defaults are in Preferences.swift and operational defaults in Config.swift.
+Primary display, 49 pt offset, 600 pt content budget, 18 pt icons and 24 pt
+pills are the initial values. Use the Appearance and Themes pages to change them.
 
 ## Interaction
 
@@ -158,7 +144,7 @@ Exact values live in `Config.swift`.
     focus fails, it switches to the workspace instead, as an icon click does.
   - No windows (only the focused workspace can be empty): a disabled "No windows" row.
     Windows not read: a disabled "Couldn't read windows" row.
-  - Then a separator and the global items: Refresh, Launch at Login (`SMAppService.mainApp`),
+  - Then a separator and the global items: Settings, Refresh, Launch at Login (`SMAppService.mainApp`),
     a separator, Quit.
   - Launch at Login is checked when enabled. When macOS needs the user to allow it, it shows
     mixed with "(Allow in System Settings…)" and opens Login Items. A failed toggle shows an alert.
@@ -217,7 +203,7 @@ Exact values live in `Config.swift`.
   the drawing without the menu bar. `AeroSpaceIconz --print-window-menu <workspace>` prints
   that workspace's window menu rows (checkmark, window id, label as shown) from the live
   AeroSpace and exits.
-- Pill settings live in `Config`; panel geometry lives in `MenuStrip`.
+- Preferences produces a runtime Config snapshot. MenuStrip maps panel coordinates.
 
 ## AeroSpace integration
 

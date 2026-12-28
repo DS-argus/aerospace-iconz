@@ -26,3 +26,25 @@ import IconzCore
         #expect(strip.hit(430) == nil)
     }
 }
+
+@Suite struct DisplayStripTests {
+    @Test func chosenDisplayAndReconnectFallback() {
+        let screens = ["A", "B", "C"]
+        #expect(MenuStrip.displayIndices(for: "primary", in: screens) == [0])
+        #expect(MenuStrip.displayIndices(for: "all", in: screens) == [0, 1, 2])
+        #expect(MenuStrip.displayIndices(for: "b", in: screens) == [1])
+        #expect(MenuStrip.displayIndices(for: "B", in: ["A", nil]) == [0])
+        #expect(MenuStrip.displayIndices(for: "all", in: []) == [])
+    }
+
+    @Test func customOffsetAndCompactHeightScaleClicksWithArtwork() {
+        let strip = MenuStrip(availableWidth: 620, imageWidth: 360, offset: 60,
+                              availableHeight: 24, imageHeight: 32)
+        #expect(strip.origin == 60)
+        #expect(strip.width == 560)
+        #expect(strip.scale == 0.75)
+        #expect(strip.hit(274) == nil)
+        #expect(strip.hit(79) == 100)
+        #expect(strip.panelX(100) == 79)
+    }
+}

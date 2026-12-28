@@ -1,15 +1,46 @@
 import AppKit
 import IconzCore
 
-/// Draws a `PillLayout` into one image for the status item button. All positions come
+extension NSColor {
+    /// Settings use six sRGB hexadecimal digits with an optional leading '#'.
+    convenience init?(iconzHex: String) {
+        let digits = iconzHex.dropFirst(iconzHex.hasPrefix("#") ? 1 : 0)
+        guard digits.utf8.count == 6, digits.allSatisfy(\.isHexDigit),
+              let value = UInt32(digits, radix: 16) else { return nil }
+        self.init(srgbRed: CGFloat(value >> 16) / 255,
+                  green: CGFloat((value >> 8) & 255) / 255,
+                  blue: CGFloat(value & 255) / 255, alpha: 1)
+    }
+}
+
+/// Draws a `PillLayout` into one image for the workspace strip. All positions come
 /// from the layout; this only paints.
 @MainActor
 struct PillRenderer {
     let config: Config
     let icons: IconCache
 
-    var font: NSFont {
-        .monospacedDigitSystemFont(ofSize: config.labelFontSize, weight: NSFont.Weight(config.labelFontWeight))
+    let font: NSFont
+
+    init(config: Config, icons: IconCache) {
+        self.config = config
+        self.icons = icons
+        let prefs = config.preferences
+        let custom = prefs.font == "System" ? nil : NSFontManager.shared.font(
+            withFamily: prefs.font, traits: prefs.bold ? .boldFontMask : [],
+            weight: prefs.bold ? 9 : 5, size: config.labelFontSize
+        )
+        let requested = custom ?? .monospacedDigitSystemFont(
+            ofSize: config.labelFontSize, weight: NSFont.Weight(config.labelFontWeight)
+        )
+        // Use the same fitted font for text measurement and drawing, even on a short strip.
+        let line = ceil(requested.ascender) - floor(requested.descender) + max(0, requested.leading)
+        let height = config.layout.metrics.pillHeight
+        if line > height {
+            font = NSFontManager.shared.convert(requested, toSize: floor(requested.pointSize * height / line))
+        } else {
+            font = requested
+        }
     }
 
     func measure(_ text: String) -> Double {
@@ -38,26 +69,31 @@ struct PillRenderer {
         let font = font
         let config = config
 
-        // The handler runs at draw time, so system colors resolve against the menu bar's
-        // current appearance (light, dark, or tinted).
+        let prefs = config.preferences
+        let inactiveText = NSColor(iconzHex: prefs.inactiveText) ?? .labelColor
+        let activeText = NSColor(iconzHex: prefs.activeText) ?? .white
+        let activeFill = NSColor(iconzHex: prefs.activeBackground) ?? .controlAccentColor
         let image = NSImage(size: size, flipped: false) { _ in
-            let label = NSColor.labelColor
             for (index, pill) in layout.pills.enumerated() {
                 let frame = layout.frames[index]
                 let rect = NSRect(x: frame.x, y: 0, width: frame.width, height: metrics.pillHeight)
                 // Inset by half the stroke so an outline stays inside the image.
-                let inset = config.visibleStrokeWidth / 2
+                let inset = pill.emphasis == .outline ? config.visibleStrokeWidth / 2 : 0
                 let path = NSBezierPath(roundedRect: rect.insetBy(dx: inset, dy: inset),
                                         xRadius: metrics.cornerRadius, yRadius: metrics.cornerRadius)
-                var textColor = label
+                let accent = pill.workspace.flatMap { prefs.accents[$0.rawValue] }.flatMap(NSColor.init(iconzHex:))
+                var textColor = accent ?? inactiveText
                 switch pill.emphasis {
                 case .fill:
-                    label.withAlphaComponent(config.focusedFillAlpha).setFill()
+                    (accent ?? activeFill).setFill()
                     path.fill()
+                    textColor = activeText
                 case .outline:
-                    label.withAlphaComponent(config.visibleStrokeAlpha).setStroke()
-                    path.lineWidth = config.visibleStrokeWidth
-                    path.stroke()
+                    if config.visibleStrokeWidth > 0 {
+                        (accent ?? activeFill).withAlphaComponent(config.visibleStrokeAlpha).setStroke()
+                        path.lineWidth = config.visibleStrokeWidth
+                        path.stroke()
+                    }
                 case .badge:
                     NSColor.systemOrange.setFill()
                     path.fill()
@@ -69,11 +105,13 @@ struct PillRenderer {
                 drawText(pill.label, at: frame.labelX, height: metrics.pillHeight, font: font, color: textColor)
                 for (icon, x) in zip(images[index], frame.iconXs) {
                     let y = (metrics.pillHeight - metrics.iconSize) / 2
-                    icon.draw(in: NSRect(x: x, y: y, width: metrics.iconSize, height: metrics.iconSize))
+                    icon.draw(in: NSRect(x: x, y: y, width: metrics.iconSize, height: metrics.iconSize),
+                              from: .zero, operation: .sourceOver,
+                              fraction: pill.emphasis == .fill ? 1 : prefs.inactiveOpacity)
                 }
                 if let overflow = pill.overflowLabel, let x = frame.overflowX {
                     drawText(overflow, at: x, height: metrics.pillHeight, font: font,
-                             color: label.withAlphaComponent(config.overflowLabelAlpha))
+                             color: textColor.withAlphaComponent(config.overflowLabelAlpha))
                 }
             }
             return true

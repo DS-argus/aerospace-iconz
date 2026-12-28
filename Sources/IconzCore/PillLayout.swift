@@ -30,6 +30,12 @@ public struct LayoutConfig: Equatable, Sendable {
     public var placeholderLabel: String
     /// Binding modes that get no badge.
     public var hiddenModes: Set<String>
+    public var showMode = true
+    public var showLabels = true
+    public var clickIcons = true
+    public var labels: [String: String] = [:]
+    public var noIcons: Set<String> = []
+    public var iconLimits: [String: Int] = [:]
 
     public init(
         metrics: PillMetrics, maxIconsPerPill: Int, maxTotalWidth: Double, placeholderLabel: String,
@@ -71,6 +77,8 @@ public enum Selection: Equatable, Sendable {
     case workspace(WorkspaceName)
     /// An app's icon in that workspace's pill.
     case app(AppKey, on: WorkspaceName)
+    /// A specific window when app deduplication is disabled.
+    case window(WindowId, on: WorkspaceName)
 }
 
 /// What a click on the bar acts on.
@@ -100,6 +108,7 @@ public struct PillLayout: Equatable, Sendable {
     /// Drawn at reduced opacity: AeroSpace can't be reached.
     public private(set) var isDimmed = false
     private var metrics: PillMetrics
+    private var clickIcons = true
 
     public init(state: BarState, config: LayoutConfig, measure: (String) -> Double) {
         switch state {
@@ -116,37 +125,47 @@ public struct PillLayout: Equatable, Sendable {
 
     public init(groups: [WorkspaceGroup], mode: String? = nil, config: LayoutConfig, measure: (String) -> Double) {
         var sources: [PillSource] = []
-        if let mode, !config.hiddenModes.contains(mode) {
+        if config.showMode, let mode, !config.hiddenModes.contains(mode) {
             sources.append(PillSource(label: mode, workspace: nil, isFocused: false, emphasis: .badge, apps: []))
         }
         sources += groups.map { group in
             let workspace = group.workspace
+            let name = workspace.name.rawValue
+            let apps = config.noIcons.contains(name) ? [] : group.apps
+            // The original name remains the click target. An empty pill always needs a label.
+            let label = config.labels[name].flatMap { $0.isEmpty ? nil : $0 } ?? name
             return PillSource(
-                label: workspace.name.rawValue,
+                label: config.showLabels || apps.isEmpty ? label : "",
                 workspace: workspace.name,
                 isFocused: workspace.isFocused,
                 emphasis: workspace.isFocused ? .fill : workspace.isVisible ? .outline : .none,
-                apps: group.apps
+                apps: apps,
+                iconLimit: config.iconLimits[name].map { min(16, max(1, $0)) } ?? config.maxIconsPerPill
             )
+        }
+        if sources.isEmpty {
+            // Leave a right-click target for Settings even when every workspace is hidden.
+            sources.append(PillSource(label: config.placeholderLabel, workspace: nil,
+                                      isFocused: false, emphasis: .outline, apps: []))
         }
         self.init(sources: sources, config: config, measure: measure)
     }
 
     private init(sources: [PillSource], config: LayoutConfig, measure: (String) -> Double) {
         // Lower the icon cap on unfocused pills one step at a time until everything fits.
-        var cap = config.maxIconsPerPill + 1
+        var cap = (sources.filter { !$0.isFocused }.map { min($0.apps.count, $0.iconLimit) }.max() ?? 0) + 1
         repeat {
             cap -= 1
-            self = PillLayout(sources: sources, focusedCap: config.maxIconsPerPill, cap: cap,
-                              metrics: config.metrics, measure: measure)
+            self = PillLayout(sources: sources, cap: cap, metrics: config.metrics, measure: measure)
         } while totalWidth > config.maxTotalWidth && cap > 1
+        clickIcons = config.clickIcons
     }
 
-    private init(sources: [PillSource], focusedCap: Int, cap: Int, metrics: PillMetrics, measure: (String) -> Double) {
+    private init(sources: [PillSource], cap: Int, metrics: PillMetrics, measure: (String) -> Double) {
         self.metrics = metrics
         var x = 0.0
         for source in sources {
-            let limit = source.isFocused ? focusedCap : cap
+            let limit = source.isFocused ? source.iconLimit : min(source.iconLimit, cap)
             let icons = Array(source.apps.prefix(limit))
             let pill = Pill(label: source.label, workspace: source.workspace, emphasis: source.emphasis,
                             icons: icons, overflow: source.apps.count - icons.count)
@@ -156,7 +175,8 @@ public struct PillLayout: Equatable, Sendable {
             var cursor = labelX + measure(pill.label)
             var iconXs: [Double] = []
             for index in icons.indices {
-                cursor += index == 0 ? metrics.labelIconGap : metrics.iconGap
+                if index > 0 { cursor += metrics.iconGap }
+                else if !pill.label.isEmpty { cursor += metrics.labelIconGap }
                 iconXs.append(cursor)
                 cursor += metrics.iconSize
             }
@@ -187,6 +207,8 @@ public struct PillLayout: Equatable, Sendable {
         let reach = metrics.iconGap / 2
         for (icon, iconX) in zip(pills[index].icons, frame.iconXs)
         where x >= iconX - reach && x < iconX + metrics.iconSize + reach {
+            guard clickIcons else { return .select(.workspace(workspace)) }
+            if let id = icon.windowId { return .select(.window(id, on: workspace)) }
             return .select(.app(icon.key, on: workspace))
         }
         if let overflowX = frame.overflowX, let overflowWidth = frame.overflowWidth,
@@ -248,4 +270,5 @@ private struct PillSource {
     var isFocused: Bool
     var emphasis: PillEmphasis
     var apps: [AppRef]
+    var iconLimit = 1
 }

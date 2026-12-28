@@ -1,19 +1,139 @@
 import AppKit
 import IconzCore
 
-/// A nonactivating overlay. The Apple menu and the system status items remain native.
-@MainActor
-final class WorkspacePanel: NSPanel {
-    let stripView = StripView()
-    private var toggle = OptionToggle()
-    private var lastInput = inputCount()
+extension NSScreen {
+    /// Unlike CGDirectDisplayID, the UUID can be saved across reconnects.
+    var iconzDisplayID: String? {
+        guard let number = deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber,
+              let uuid = CGDisplayCreateUUIDFromDisplayID(number.uint32Value)?.takeRetainedValue()
+        else { return nil }
+        return CFUUIDCreateString(nil, uuid) as String
+    }
+}
 
-    // Aggregate counts reject shortcuts and clicks without inspecting individual events.
+/// All screens share the rendered image, input sampling and menu reveal state.
+@MainActor
+final class PanelManager: NSObject {
+    var onClick: ((WorkspacePanel, CGFloat, Bool) -> Void)?
+    private var preferences = Preferences()
+    private var panels: [WorkspacePanel] = []
+    private var image: NSImage?
+    private var initial = true
+    private var toggle = OptionToggle()
+    private var modifier: NSEvent.ModifierFlags = .option
+    private var lastInput = inputCount()
+    private var timer: Timer?
+
+    override init() {
+        super.init()
+        NotificationCenter.default.addObserver(self, selector: #selector(reposition),
+            name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(reposition),
+            name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
+    }
+
+    func apply(_ prefs: Preferences) {
+        let reset = initial || prefs.enabled != preferences.enabled || prefs.toggleKey != preferences.toggleKey ||
+            prefs.doubleTapMS != preferences.doubleTapMS
+        preferences = prefs
+        if reset {
+            modifier = Self.modifier(for: prefs.toggleKey)
+            toggle = OptionToggle(doubleTapMS: prefs.doubleTapMS, startupHidden: initial && prefs.startupHidden)
+            initial = false
+            lastInput = Self.inputCount()
+        }
+        reposition()
+    }
+
+    static func modifier(for key: String) -> NSEvent.ModifierFlags {
+        switch key {
+        case "Control": .control
+        case "Shift": .shift
+        case "Command": .command
+        default: .option
+        }
+    }
+
+    func render(_ image: NSImage) {
+        self.image = image
+        for panel in panels { panel.stripView.image = image }
+        updateVisibility()
+    }
+
+    func restoreWorkspaces() {
+        toggle = OptionToggle(doubleTapMS: preferences.doubleTapMS)
+        updateVisibility()
+    }
+
+    @objc private func reposition() {
+        let screens = NSScreen.screens
+        let ids = screens.map(\.iconzDisplayID)
+        let selected = MenuStrip.displayIndices(for: preferences.display, in: ids)
+        // A display without a menu bar may have a regular app window at its top edge.
+        let targets = selected.map { screens[$0] }.filter { screen in
+            preferences.enabled && screen.frame.maxY > screen.visibleFrame.maxY
+        }
+        while panels.count > targets.count { panels.removeLast().close() }
+        while panels.count < targets.count {
+            let panel = WorkspacePanel()
+            panel.stripView.onClick = { [weak self, weak panel] x, secondary in
+                guard let panel else { return }
+                self?.onClick?(panel, x, secondary)
+            }
+            panel.stripView.image = image
+            panels.append(panel)
+        }
+        for (screen, panel) in zip(targets, panels) {
+            panel.place(on: screen, preferences: preferences)
+        }
+        if panels.isEmpty {
+            timer?.invalidate()
+            timer = nil
+        } else if timer == nil {
+            startSampling()
+        }
+        updateVisibility()
+    }
+
+    // Sample only aggregate modifier state and input counts, never key codes or text.
+    private func startSampling() {
+        let poll = Timer(timeInterval: 0.02, repeats: true) { [weak self] timer in
+            guard let self else { timer.invalidate(); return }
+            MainActor.assumeIsolated { self.sampleModifiers() }
+        }
+        poll.tolerance = 0.004
+        RunLoop.main.add(poll, forMode: .common)
+        timer = poll
+    }
+
     private static func inputCount() -> UInt32 {
         [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel]
             .reduce(0) { $0 &+ CGEventSource.counterForEventType(.combinedSessionState, eventType: $1) }
     }
-    private var timer: Timer?
+
+    private func sampleModifiers() {
+        let flags = NSEvent.modifierFlags
+        let count = Self.inputCount()
+        let other: NSEvent.ModifierFlags = [.command, .shift, .control, .option, .function]
+        let chord = !flags.intersection(other.subtracting(modifier)).isEmpty
+        toggle.sample(option: flags.contains(modifier), interrupted: chord || count != lastInput,
+                      at: ProcessInfo.processInfo.systemUptime)
+        lastInput = count
+        updateVisibility()
+    }
+
+    private func updateVisibility() {
+        let show = preferences.enabled && toggle.showWorkspaces &&
+            (image?.size.width ?? 0) > 1 && NSMenu.menuBarVisible()
+        for panel in panels where show != panel.isVisible {
+            if show { panel.orderFrontRegardless() } else { panel.orderOut(nil) }
+        }
+    }
+}
+
+@MainActor
+final class WorkspacePanel: NSPanel {
+    let stripView = StripView()
 
     init() {
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
@@ -24,59 +144,24 @@ final class WorkspacePanel: NSPanel {
         animationBehavior = .none
         collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
         level = .statusBar
-        backgroundColor = NSColor(srgbRed: 46/255, green: 52/255, blue: 64/255, alpha: 1)
         appearance = NSAppearance(named: .darkAqua)
         contentView = stripView
-        NotificationCenter.default.addObserver(self, selector: #selector(reposition),
-            name: NSApplication.didChangeScreenParametersNotification, object: nil)
-        reposition()
-
-        // Sample only aggregate modifier state. No key logger, event tap or Accessibility prompt.
-        let poll = Timer(timeInterval: 0.02, repeats: true) { [weak self] timer in
-            guard let self else { timer.invalidate(); return }
-            MainActor.assumeIsolated { self.sampleModifiers() }
-        }
-        poll.tolerance = 0.004
-        RunLoop.main.add(poll, forMode: .common)
-        timer = poll
     }
 
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 
-    @objc func reposition() {
-        guard let screen = NSScreen.screens.first else { return }
-        let safe = screen.auxiliaryTopLeftArea
+    func place(on screen: NSScreen, preferences: Preferences) {
+        backgroundColor = NSColor(iconzHex: preferences.background) ?? .windowBackgroundColor
         let height = max(screen.safeAreaInsets.top, NSStatusBar.system.thickness,
                          screen.frame.maxY - screen.visibleFrame.maxY)
-        let width = safe?.width ?? (screen.frame.width / 2)
-        stripView.availableWidth = width
+        stripView.availableWidth = screen.auxiliaryTopLeftArea?.width ?? (screen.frame.width / 2)
+        stripView.offset = CGFloat(preferences.offset)
         let strip = stripView.strip
         setFrame(NSRect(x: screen.frame.minX + strip.origin, y: screen.frame.maxY - height,
                         width: strip.width, height: height), display: true)
-        updateVisibility()
-    }
-
-    func restoreWorkspaces() {
-        toggle = OptionToggle()
-        updateVisibility()
-    }
-
-    private func sampleModifiers() {
-        let flags = NSEvent.modifierFlags
-        let count = Self.inputCount()
-        let chord = !flags.intersection([.command, .shift, .control, .function]).isEmpty
-        toggle.sample(option: flags.contains(.option), interrupted: chord || count != lastInput,
-                      at: ProcessInfo.processInfo.systemUptime)
-        lastInput = count
-        updateVisibility()
-    }
-
-    private func updateVisibility() {
-        let show = toggle.showWorkspaces && NSMenu.menuBarVisible()
-        guard show != isVisible else { return }
-        if show { orderFrontRegardless() } else { orderOut(nil) }
+        stripView.needsDisplay = true
     }
 }
 
@@ -84,15 +169,20 @@ final class WorkspacePanel: NSPanel {
 final class StripView: NSView {
     var image: NSImage? { didSet { needsDisplay = true } }
     var availableWidth: CGFloat = 0
+    var offset: CGFloat = 49
     var onClick: ((CGFloat, Bool) -> Void)?
-    var strip: MenuStrip { MenuStrip(availableWidth: availableWidth, imageWidth: Double(image?.size.width ?? 0)) }
+    var strip: MenuStrip {
+        let size = image?.size ?? .zero
+        return MenuStrip(availableWidth: availableWidth, imageWidth: size.width, offset: offset,
+                         availableHeight: bounds.height, imageHeight: size.height)
+    }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func draw(_ dirtyRect: NSRect) {
         guard let image else { return }
         let scale = strip.scale
-        let height = min(bounds.height, image.size.height * scale)
+        let height = image.size.height * scale
         image.draw(in: NSRect(x: strip.panelX(0), y: (bounds.height - height) / 2,
                               width: image.size.width * scale, height: height))
     }

@@ -1,0 +1,42 @@
+public struct Preferences: Codable, Equatable, Sendable {
+    public var enabled = true
+    public var startupHidden = false
+    public var iconLimits: [String: Int] = [:]
+    public var theme = "Nord"
+    public var background = "#2E3440"
+    public var activeBackground = "#88C0D0"
+    public var activeText = "#2E3440"
+    public var inactiveText = "#D8DEE9"
+    public var font = "System"
+    public var fontSize = 12
+    public var bold = false
+    public var iconSize = 18
+    public var iconGap = 3
+    public var labelGap = 4
+    public var padding = 6
+    public var pillHeight = 24
+    public var radius = 6
+    public var spacing = 5
+    public var inactiveOpacity = 0.85
+    public var borderWidth = 1
+    public var maxIcons = 4
+    public var maxWidth = 600
+    public var showEmpty = false
+    public var showLabels = true
+    public var showMode = true
+    public var deduplicate = true
+    public var hidden: [String] = []
+    public var excludedApps: [String] = []
+    public var order: [String] = []
+    public var labels: [String: String] = [:]
+    public var accents: [String: String] = [:]
+    public var noIcons: [String] = []
+    public var toggleKey = "Option"
+    public var doubleTapMS = 450
+    public var clickIcons = true
+    public var offset = 49
+    public var display = "primary"
+    public var pollSeconds = 3
+    public var timeoutMS = 2000
+    public init() {}
+}

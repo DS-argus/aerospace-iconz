@@ -3,15 +3,18 @@ public struct AppRef: Hashable, Sendable {
     public var key: AppKey
     public var bundleId: String?
     public var pid: Int32
+    /// A window-specific click target when the app has a separate icon per window.
+    public var windowId: WindowId?
 
-    public init(key: AppKey, bundleId: String?, pid: Int32) {
+    public init(key: AppKey, bundleId: String?, pid: Int32, windowId: WindowId? = nil) {
         self.key = key
         self.bundleId = bundleId
         self.pid = pid
+        self.windowId = windowId
     }
 }
 
-/// A workspace that should be drawn, with its deduped apps in display order.
+/// A workspace that should be drawn, with its icons in display order.
 public struct WorkspaceGroup: Equatable, Sendable {
     public var workspace: WorkspaceInfo
     public var apps: [AppRef]
@@ -30,29 +33,52 @@ public struct WorkspaceReducer {
 
     public init() {}
 
-    public mutating func groups(for snapshot: Snapshot) -> [WorkspaceGroup] {
-        let byWorkspace = Dictionary(grouping: snapshot.windows.sorted { $0.id < $1.id }, by: \.workspace)
+    /// Explicitly ordered workspaces first, followed by the rest in AeroSpace order.
+    public static func orderedNames(_ names: [String], order: [String]) -> [String] {
+        var remaining = Set(names)
+        return (order + names).filter { remaining.remove($0) != nil }
+    }
+
+    public mutating func groups(for snapshot: Snapshot, preferences: Preferences = Preferences()) -> [WorkspaceGroup] {
+        let excluded = Set(preferences.excludedApps.map { $0.lowercased() })
+        let windows = snapshot.windows.filter { window in
+            excluded.isEmpty || (!excluded.contains(window.appKey.rawValue.lowercased())
+                && !excluded.contains(window.appName.lowercased()))
+        }
+        let byWorkspace = Dictionary(grouping: windows.sorted { $0.id < $1.id }, by: \.workspace)
         var newOrder: [WorkspaceName: [AppKey]] = [:]
 
-        let groups = snapshot.workspaces.compactMap { workspace -> WorkspaceGroup? in
-            var apps: [AppKey: AppRef] = [:]
-            var arrival: [AppKey] = []
-            for window in byWorkspace[workspace.name] ?? [] {
-                let key = window.appKey
-                if apps[key] == nil {
-                    apps[key] = window.app
-                    arrival.append(key)
+        var groups = snapshot.workspaces.compactMap { workspace -> WorkspaceGroup? in
+            let members = byWorkspace[workspace.name] ?? []
+            guard !members.isEmpty || workspace.isFocused || preferences.showEmpty else { return nil }
+
+            let byApp = Dictionary(grouping: members, by: \.appKey)
+            var keys = (order[workspace.name] ?? []).filter { byApp[$0] != nil }
+            var seen = Set(keys)
+            for window in members where seen.insert(window.appKey).inserted {
+                keys.append(window.appKey)
+            }
+            newOrder[workspace.name] = keys
+            guard !preferences.hidden.contains(workspace.name.rawValue) else { return nil }
+
+            var icons: [AppRef] = []
+            for key in keys {
+                for window in byApp[key] ?? [] {
+                    var icon = window.app
+                    if !preferences.deduplicate { icon.windowId = window.id }
+                    icons.append(icon)
+                    if preferences.deduplicate { break }
                 }
             }
-            guard !apps.isEmpty || workspace.isFocused else { return nil }
-
-            let kept = (order[workspace.name] ?? []).filter { apps[$0] != nil }
-            let keys = kept + arrival.filter { !kept.contains($0) }
-            newOrder[workspace.name] = keys
-            return WorkspaceGroup(workspace: workspace, apps: keys.compactMap { apps[$0] })
+            return WorkspaceGroup(workspace: workspace, apps: icons)
         }
 
         order = newOrder
+        if !preferences.order.isEmpty {
+            let names = Self.orderedNames(groups.map(\.workspace.name.rawValue), order: preferences.order)
+            let rank = Dictionary(uniqueKeysWithValues: zip(names, names.indices))
+            groups.sort { rank[$0.workspace.name.rawValue, default: .max] < rank[$1.workspace.name.rawValue, default: .max] }
+        }
         return groups
     }
 }

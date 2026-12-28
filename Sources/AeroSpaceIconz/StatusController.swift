@@ -6,10 +6,13 @@ import ServiceManagement
 /// (with the clicked pill's windows on top).
 @MainActor
 final class StatusController: NSObject {
-    private let config: Config
+    private var config: Config
     private let icons = IconCache()
-    private let renderer: PillRenderer
-    private let panel = WorkspacePanel()
+    private var renderer: PillRenderer
+    private let panels = PanelManager()
+    private weak var menuPanel: WorkspacePanel?
+    var onSettings: (() -> Void)?
+    var onPreview: ((NSImage, Bool) -> Void)?
     private var state: BarState = .unavailable
     /// What's currently drawn; used to map clicks to what they act on.
     private var layout: PillLayout
@@ -29,8 +32,19 @@ final class StatusController: NSObject {
         layout = renderer.layout(for: .unavailable)
         super.init()
 
-        panel.stripView.onClick = { [weak self] x, secondary in self?.clicked(x, secondary: secondary) }
+        panels.apply(config.preferences)
+        panels.onClick = { [weak self] panel, x, secondary in
+            self?.menuPanel = panel
+            self?.clicked(x, secondary: secondary)
+        }
         render(.unavailable)
+    }
+
+    func apply(_ prefs: Preferences) {
+        config = prefs.config
+        renderer = PillRenderer(config: config, icons: icons)
+        panels.apply(prefs)
+        render(state)
     }
 
     func render(_ newState: BarState) {
@@ -42,7 +56,8 @@ final class StatusController: NSObject {
     private func redraw() {
         layout = renderer.layout(for: state)
         let rendered = renderer.image(for: layout)
-        panel.stripView.image = rendered.image
+        panels.render(rendered.image)
+        onPreview?(rendered.image, state != .unavailable)
 
         // A launching app can have a window before its icon; draw again once it may have one.
         iconRetry?.cancel()
@@ -93,12 +108,13 @@ final class StatusController: NSObject {
     /// Returns once the menu has closed. A window menu opens under its workspace's pill as
     /// drawn now (the read may have taken a refresh), else under the pill that was clicked.
     private func showMenu(windows: WindowMenu?, pillLeft clickedPillLeft: Double) {
-        guard let screen = panel.screen else { return }
+        guard let panel = menuPanel, let screen = panel.screen else { return }
         let menu = NSMenu()
         if let windows {
             addItems(for: windows, to: menu)
             menu.addItem(.separator())
         }
+        menu.addItem(withTitle: "Settings…", action: #selector(settings), keyEquivalent: ",").target = self
         menu.addItem(withTitle: "Refresh", action: #selector(refresh), keyEquivalent: "").target = self
         let launchAtLogin = LaunchAtLoginItem(status: SMAppService.mainApp.status)
         let login = menu.addItem(withTitle: launchAtLogin.title, action: #selector(toggleLaunchAtLogin), keyEquivalent: "")
@@ -142,7 +158,8 @@ final class StatusController: NSObject {
         onChooseWindow?(window.id, window.workspace)
     }
 
-    func restoreWorkspaces() { panel.restoreWorkspaces() }
+    func restoreWorkspaces() { panels.restoreWorkspaces() }
+    @objc private func settings() { onSettings?() }
     @objc private func refresh() { onRefresh?() }
 
     @objc private func toggleLaunchAtLogin() {

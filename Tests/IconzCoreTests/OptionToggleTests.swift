@@ -39,3 +39,25 @@ import IconzCore
         }
     }
 }
+
+@Suite struct CustomDoubleTapTests {
+    @Test func intervalIsMeasuredBetweenReleases() {
+        for ms in [250, 450, 650] {
+            var toggle = OptionToggle(doubleTapMS: ms)
+            toggle.sample(option: true, at: 0)
+            toggle.sample(option: false, at: 0.08)
+            toggle.sample(option: true, at: 0.49)
+            toggle.sample(option: false, at: 0.56)
+            #expect(toggle.showWorkspaces == (ms < 480))
+        }
+    }
+}
+
+@Test func startupCanDefaultToNativeMenus() {
+    var toggle = OptionToggle(startupHidden: true)
+    #expect(!toggle.showWorkspaces)
+    for (i, held) in [true, false, true, false].enumerated() {
+        toggle.sample(option: held, at: Double(i) / 10)
+    }
+    #expect(toggle.showWorkspaces)
+}

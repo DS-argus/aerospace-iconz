@@ -37,9 +37,12 @@ public final class RefreshCoordinator {
     private let maxTitleLength: Int
 
     private var reducer = WorkspaceReducer()
-    /// From the last good read; tells an icon click which windows its app has. Not part of
-    /// `BarState`, so windows coming and going don't redraw.
-    private var windows: [WindowInfo] = []
+    private var preferences = Preferences()
+    /// Reapply filters without launching the CLI or changing the target of an icon click.
+    private var snapshot: Snapshot?
+    private var knownNames: [String]?
+    /// All workspace IDs as supplied by AeroSpace, including hidden and empty ones.
+    public var onWorkspaces: (([String]) -> Void)?
     private var mode: String?
     /// The next refresh must read the mode, even the poll's.
     private var modeIsStale = true
@@ -62,6 +65,23 @@ public final class RefreshCoordinator {
         self.clock = clock
         self.maxTitleLength = maxTitleLength
         self.publish = publish
+    }
+
+    public func apply(_ preferences: Preferences) {
+        guard self.preferences != preferences else { return }
+        self.preferences = preferences
+        if let snapshot { publishGroups(snapshot) }
+    }
+
+    private func publishGroups(_ snapshot: Snapshot) {
+        let groups = reducer.groups(for: snapshot, preferences: preferences)
+        publishIfChanged(.workspaces(groups, mode: mode))
+    }
+
+    private func publishIfChanged(_ state: BarState) {
+        guard state != lastState else { return }
+        lastState = state
+        publish(state)
     }
 
     public func start() {
@@ -103,7 +123,12 @@ public final class RefreshCoordinator {
     public func select(_ selection: Selection) async {
         switch selection {
         case .workspace(let name): await focus(workspace: name)
-        case .app(let app, let workspace): await focus(app: app, on: workspace)
+        case .app(let app, let workspace):
+            guard preferences.clickIcons else { return await focus(workspace: workspace) }
+            await focus(app: app, on: workspace)
+        case .window(let id, let workspace):
+            guard preferences.clickIcons else { return await focus(workspace: workspace) }
+            await focus(windowId: id, on: workspace)
         }
     }
 
@@ -115,7 +140,7 @@ public final class RefreshCoordinator {
     /// An icon click: focuses `app`'s oldest window on `workspace`, or its next one there if
     /// one of them already has focus. Switches to the workspace if that can't be done.
     public func focus(app: AppKey, on workspace: WorkspaceName) async {
-        let ids = windows.filter { $0.workspace == workspace && $0.appKey == app }.map(\.id).sorted()
+        let ids = (snapshot?.windows ?? []).filter { $0.workspace == workspace && $0.appKey == app }.map(\.id).sorted()
         guard let target = await nextWindow(among: ids) else {
             await focus(workspace: workspace)
             return
@@ -210,11 +235,9 @@ public final class RefreshCoordinator {
             refreshPending = false
             let readsMode = modeIsStale
             modeIsStale = false
-            let state: BarState
             do {
                 async let modeRead = readsMode ? readMode() : nil
                 let snapshot = try await client.snapshot()
-                windows = snapshot.windows
                 switch await modeRead {
                 case .success(let current)?:
                     mode = current
@@ -224,17 +247,20 @@ public final class RefreshCoordinator {
                 case nil:
                     break
                 }
-                state = .workspaces(reducer.groups(for: snapshot), mode: mode)
+                self.snapshot = snapshot
+                let names = snapshot.workspaces.map(\.name.rawValue)
+                if names != knownNames {
+                    knownNames = names
+                    onWorkspaces?(names)
+                }
+                publishGroups(snapshot)
             } catch is CancellationError {
                 if readsMode { modeIsStale = true }
                 continue
             } catch {
                 modeIsStale = true
-                state = .unavailable
-            }
-            if state != lastState {
-                lastState = state
-                publish(state)
+                snapshot = nil
+                publishIfChanged(.unavailable)
             }
         } while refreshPending
     }
@@ -250,6 +276,7 @@ public final class RefreshCoordinator {
                 attempt = 0
                 nudge()
             }
+            guard !Task.isCancelled else { return }
             // Subscription ended: AeroSpace quit or restarted. Show it, then reconnect.
             await refresh()
             try? await clock.sleep(for: timing.reconnectDelay(attempt: attempt))

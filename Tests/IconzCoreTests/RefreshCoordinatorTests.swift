@@ -272,6 +272,49 @@ private func eventually(
 }
 
 @MainActor @Suite struct RefreshCoordinatorTests {
+    @Test func preferencesUpdateCachedGroupsAndReportEveryNameOnlyOnChange() async {
+        let client = FakeClient()
+        client.current.workspaces.append(WorkspaceInfo(name: "B", isFocused: false, isVisible: false))
+        let (coordinator, published) = makeCoordinator(client)
+        var preferences = Preferences()
+        preferences.hidden = ["1"]
+        var names: [[String]] = []
+        coordinator.onWorkspaces = { names.append($0) }
+        coordinator.apply(preferences)
+        await coordinator.refresh()
+        #expect(published.states == [.workspaces([])])
+        preferences.hidden = []
+        preferences.showEmpty = true
+        coordinator.apply(preferences)
+        #expect(client.snapshotCalls == 1)
+        #expect(published.states.count == 2)
+        await coordinator.refresh()
+        #expect(names == [["1", "B"]])
+        client.current.workspaces.removeLast()
+        await coordinator.refresh()
+        #expect(names == [["1", "B"], ["1"]])
+        client.failure = Unreachable()
+        await coordinator.refresh()
+        coordinator.apply(Preferences())
+        #expect(published.states.last == .unavailable)
+    }
+
+    @Test func individualWindowAndDisabledIconSelections() async {
+        let client = FakeClient()
+        let (coordinator, _) = makeCoordinator(client)
+        await coordinator.select(.window(7, on: "T"))
+        #expect(client.focusedWindows == [7])
+        var preferences = Preferences()
+        preferences.clickIcons = false
+        coordinator.apply(preferences)
+        await coordinator.select(.window(8, on: "T"))
+        await coordinator.select(.app(AppKey(bundleId: nil, appName: "A"), on: "B"))
+        #expect(client.focusedWindows == [7])
+        #expect(client.focused == ["T", "B"])
+        #expect(client.focusReads == 0)
+        coordinator.stop()
+    }
+
     @Test func firstRefreshPublishesGroups() async {
         let client = FakeClient()
         let (coordinator, published) = makeCoordinator(client)
