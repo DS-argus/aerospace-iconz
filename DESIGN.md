@@ -33,7 +33,9 @@ Hard requirements; everything below is how they're met.
   A 4 pt inset and a shared scale keep drawing and hit testing aligned. The
   background uses an active NSVisualEffectView with menu material and behind-window
   blending. The overlay inherits system appearance independently of Settings.
-- Sample modifier state and aggregate input counts every 20 ms. Two standalone
+- Sample modifier flags every 20 ms to catch short taps. Check aggregate input ages
+  only on a candidate release. Check menu visibility immediately on a toggle,
+  render or screen change, with a 250 ms fallback. Two standalone
   Option taps (each up to 300 ms, releases within 450 ms) toggle the panel.
   Other modifiers, key presses, clicks and scroll events cancel the sequence.
   No individual key codes or text are read. Reopening the app restores the strip.

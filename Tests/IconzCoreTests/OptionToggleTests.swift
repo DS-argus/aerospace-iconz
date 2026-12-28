@@ -61,3 +61,30 @@ import IconzCore
     }
     #expect(toggle.showWorkspaces)
 }
+
+@Test func idleTicksSkipInputQueriesAndOnlyReleasesCheckInterruption() {
+    var sampler = OptionToggle()
+    var reads = 0
+    for i in 0..<500 {
+        sampler.tick(pressed: false, chord: false, at: Double(i) / 50) { reads += 1; return 100 }
+    }
+    #expect(reads == 0)
+    for t in [10.0, 10.2] {
+        sampler.tick(pressed: true, chord: false, at: t) { reads += 1; return 100 }
+        sampler.tick(pressed: false, chord: false, at: t + 0.06) { reads += 1; return 100 }
+    }
+    #expect(reads == 2)
+    #expect(!sampler.showWorkspaces)
+}
+
+@Test func interveningShortcutOrClickCancelsSampledPair() {
+    for input in [1.03, 1.16, 1.22] {
+        var sampler = OptionToggle()
+        for time in [0.98, 1, 1.06, 1.2, 1.26] {
+            sampler.tick(pressed: time == 1 || time == 1.2, chord: false, at: time) {
+                time >= input ? time - input : 100
+            }
+        }
+        #expect(sampler.showWorkspaces)
+    }
+}
