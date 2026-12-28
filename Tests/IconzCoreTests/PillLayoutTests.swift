@@ -358,3 +358,11 @@ private func visibleGroup(_ name: String) -> WorkspaceGroup {
         #expect(narrow.pills.map(\.icons.count) == [5, 1, 1, 1])
     }
 }
+
+@Test func focusedOverflowIconKeepsItsOwnClickTarget() {
+    var group = group("A", apps: 4, focused: true)
+    group.apps[3].isFocused = true
+    let layout = PillLayout(groups: [group], config: config(maxIcons: 2), measure: measure)
+    #expect(layout.pills[0].overflow == 2)
+    #expect(layout.target(atX: layout.frames[0].iconXs[1] + 3) == .select(.app(group.apps[3].key, on: "A")))
+}

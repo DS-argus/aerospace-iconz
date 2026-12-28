@@ -20,9 +20,9 @@ private func fakeAerospace(
     let script = """
     #!/bin/sh
     case "$*" in
-      'eval list-workspaces --all --json --format "%{workspace} %{workspace-is-focused} %{workspace-is-visible}"; echo -- __ICONZ__; list-windows --all --json --format "%{window-id} %{app-bundle-id} %{app-name} %{app-pid} %{workspace}"')
+      'eval list-workspaces --all --json --format "%{workspace} %{workspace-is-focused} %{workspace-is-visible}"; echo -- __ICONZ__%{window-id}; list-windows --all --json --format "%{window-id} %{app-bundle-id} %{app-name} %{app-pid} %{workspace}"')
         \(hang) echo '[{"workspace":"1","workspace-is-focused":true,"workspace-is-visible":true}]'
-        echo __ICONZ__
+        echo __ICONZ__5
         echo '[{"app-bundle-id":"a.b","app-name":"A","app-pid":1,"window-id":5,"workspace":"1"}]' ;;
       "list-modes --current --json")
         \(hang) \(modesFail ? "exit 1;" : "") echo '[{"mode-id":"service"}]' ;;
@@ -57,7 +57,7 @@ private func makeClient(_ path: String, timeout: Duration = .seconds(5)) -> CLIC
         let snapshot = try await client.snapshot()
         #expect(snapshot == Snapshot(
             workspaces: [WorkspaceInfo(name: "1", isFocused: true, isVisible: true)],
-            windows: [WindowInfo(id: 5, appBundleId: "a.b", appName: "A", appPid: 1, workspace: "1")]
+            windows: [WindowInfo(id: 5, appBundleId: "a.b", appName: "A", appPid: 1, workspace: "1")], focusedWindow: 5
         ))
     }
 

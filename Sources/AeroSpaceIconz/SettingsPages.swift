@@ -158,6 +158,15 @@ struct SettingsPages: View {
     private var appearance: some View {
         Group {
             section("Icons") {
+                row("Active app indicator") {
+                    Picker("Active app indicator", selection: $store.value.indicator) {
+                        ForEach(["Underline", "Dot", "Background", "Border", "Dim others", "None"], id: \.self) {
+                            Text($0).tag($0)
+                        }
+                    }.labelsHidden().frame(width: 154)
+                    resetPreference("Active app indicator", \.indicator)
+                }
+                line
                 number("Icon size", \.iconSize, 10...32)
                 line
                 number("Icon spacing", \.iconGap, 0...24)

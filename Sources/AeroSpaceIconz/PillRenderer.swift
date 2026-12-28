@@ -111,11 +111,29 @@ struct PillRenderer {
                 }
 
                 drawText(pill.label, at: frame.labelX, height: metrics.pillHeight, font: font, color: textColor)
-                for (icon, x) in zip(images[index], frame.iconXs) {
+                let dimOthers = prefs.indicator == "Dim others" && pill.icons.contains(where: \.isFocused)
+                for (slot, icon) in images[index].enumerated() {
+                    let x = frame.iconXs[slot]
                     let y = (metrics.pillHeight - metrics.iconSize) / 2
-                    icon.draw(in: NSRect(x: x, y: y, width: metrics.iconSize, height: metrics.iconSize),
-                              from: .zero, operation: .sourceOver,
-                              fraction: pill.emphasis == .fill ? 1 : prefs.inactiveOpacity)
+                    let box = NSRect(x: x, y: y, width: metrics.iconSize, height: metrics.iconSize)
+                    let selected = pill.icons[slot].isFocused
+                    if selected {
+                        let ring = NSBezierPath(roundedRect: box, xRadius: 4, yRadius: 4)
+                        switch prefs.indicator {
+                        case "Background": textColor.withAlphaComponent(0.3).setFill(); ring.fill()
+                        case "Border": textColor.setStroke(); ring.lineWidth = 1; ring.stroke()
+                        default: break
+                        }
+                    }
+                    let opacity = pill.emphasis != .fill ? prefs.inactiveOpacity : (dimOthers && !selected ? 0.4 : 1)
+                    icon.draw(in: box, from: .zero, operation: .sourceOver, fraction: opacity)
+                    if selected && (prefs.indicator == "Dot" || prefs.indicator == "Underline") {
+                        let w = prefs.indicator == "Dot" ? 3.0 : metrics.iconSize * 0.58
+                        let h = prefs.indicator == "Dot" ? 3.0 : 1.75
+                        let mark = NSRect(x: box.midX - w / 2, y: max(1, width), width: w, height: h)
+                        textColor.setFill()
+                        NSBezierPath(roundedRect: mark, xRadius: h / 2, yRadius: h / 2).fill()
+                    }
                 }
                 if let overflow = pill.overflowLabel, let x = frame.overflowX {
                     drawText(overflow, at: x, height: metrics.pillHeight, font: font,

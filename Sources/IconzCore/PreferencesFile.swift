@@ -50,6 +50,9 @@ public enum PreferencesFile {
                 case \Preferences.theme:
                     guard ["Nord", "System", "Catppuccin", "Tokyo Night", "Monochrome", "Custom"].contains(value)
                     else { throw Problem("Unknown theme.") }
+                case \Preferences.indicator:
+                    guard ["Underline", "Dot", "Background", "Border", "Dim others", "None"].contains(value)
+                    else { throw Problem("Unknown app indicator.") }
                 case \Preferences.toggleKey:
                     guard ["Option", "Command", "Control", "Shift"].contains(value)
                     else { throw Problem("Expected Option, Command, Control or Shift.") }
@@ -88,7 +91,7 @@ public enum PreferencesFile {
 
     private static var fields: [String: Field] { [
         "enabled": .flag(\.enabled), "startupHidden": .flag(\.startupHidden),
-        "theme": .text(\.theme), "activeBorder": .text(\.activeBorder),
+        "indicator": .text(\.indicator), "theme": .text(\.theme), "activeBorder": .text(\.activeBorder),
         "activeBorderWidth": .integer(\.activeBorderWidth, 0...6),
         "activeBackground": .text(\.activeBackground), "activeText": .text(\.activeText),
         "inactiveText": .text(\.inactiveText), "font": .text(\.font), "fontSize": .integer(\.fontSize, 8...24),

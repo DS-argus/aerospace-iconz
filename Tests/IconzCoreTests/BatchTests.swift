@@ -10,3 +10,9 @@ import Testing
         #expect(throws: (any Error).self) { try CLIParsing.batch(from: Data(bad.utf8)) }
     }
 }
+
+@Test func acceptsMissingFocusOnAnEmptyWorkspace() throws {
+    let focused = try CLIParsing.batch(from: Data("[]\n__ICONZ__42\n[]".utf8))
+    #expect(focused.focusedWindow == 42)
+    #expect(try CLIParsing.batch(from: Data("[]\n__ICONZ__\n[]".utf8)).focusedWindow == nil)
+}

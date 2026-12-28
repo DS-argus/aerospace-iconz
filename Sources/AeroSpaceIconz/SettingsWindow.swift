@@ -49,7 +49,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     var details: (String, String, String) {
         switch self {
         case .general: ("gearshape.fill", "#929CA8", "startup login launch enabled status mode")
-        case .appearance: ("textformat.size", "#528FF0", "font size padding radius icon spacing label opacity border height gap shape typography text")
+        case .appearance: ("textformat.size", "#528FF0", "font size padding radius icon spacing label opacity border height gap shape typography text active app indicator underline dot")
         case .themes: ("paintpalette.fill", "#EE7068", "color background active inactive preset nord monochrome catppuccin light dark tokyo night")
         case .workspaces: ("square.grid.2x2.fill", "#9B75ED", "order icon duplicate label show empty exclude hide name color")
         case .shortcuts: ("keyboard.fill", "#767D8B", "keyboard option alt double tap click focus toggle")

@@ -166,7 +166,11 @@ public struct PillLayout: Equatable, Sendable {
         var x = 0.0
         for source in sources {
             let limit = source.isFocused ? source.iconLimit : min(source.iconLimit, cap)
-            let icons = Array(source.apps.prefix(limit))
+            var icons = Array(source.apps.prefix(limit))
+            if source.isFocused, !icons.isEmpty,
+               let focused = source.apps.dropFirst(limit).first(where: \.isFocused) {
+                icons[icons.count - 1] = focused
+            }
             let pill = Pill(label: source.label, workspace: source.workspace, emphasis: source.emphasis,
                             icons: icons, overflow: source.apps.count - icons.count)
 

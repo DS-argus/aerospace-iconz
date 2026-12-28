@@ -64,7 +64,7 @@ and **⌘[** or **⌘]** to move through previously visited pages.
 | Page | Controls |
 | --- | --- |
 | General | Login, initial visibility, bar visibility, mode badge and connection status |
-| Appearance | Live preview, icon size, spacing, opacity, workspace shape and typography |
+| Appearance | Active app indicator, live preview, icon size, spacing, opacity, workspace shape and typography |
 | Themes | Nord, System, Catppuccin, Tokyo Night, Monochrome and custom colors |
 | Workspaces | Drag by the handle to reorder. Set a display name, accent, icon limit and visibility per workspace. Hide app icons by name or bundle identifier. |
 | Shortcuts | Double-tap modifier, timing and icon click behavior |

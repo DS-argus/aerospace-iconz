@@ -79,8 +79,10 @@ public struct WorkspaceInfo: Equatable, Sendable {
 public struct Snapshot: Equatable, Sendable {
     public var workspaces: [WorkspaceInfo]
     public var windows: [WindowInfo]
+    public var focusedWindow: WindowId?
 
-    public init(workspaces: [WorkspaceInfo], windows: [WindowInfo]) {
+    public init(workspaces: [WorkspaceInfo], windows: [WindowInfo], focusedWindow: WindowId? = nil) {
+        self.focusedWindow = focusedWindow
         self.workspaces = workspaces
         self.windows = windows
     }

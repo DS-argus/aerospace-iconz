@@ -179,3 +179,16 @@ private func appNames(_ groups: [WorkspaceGroup]) -> [String: [String]] {
         #expect(collapsed.first?.apps.compactMap(\.windowId) == [])
     }
 }
+
+@Test func marksFocusedAppOrOnlyItsExactWindow() {
+    var reducer = WorkspaceReducer()
+    var prefs = Preferences()
+    let snapshot = Snapshot(workspaces: [ws("1", focused: true)], windows: [
+        win(1, "A", on: "1"), win(2, "B", on: "1"), win(3, "A", on: "1")
+    ], focusedWindow: 3)
+    #expect(reducer.groups(for: snapshot)[0].apps.map(\.isFocused) == [true, false])
+    prefs.deduplicate = false
+    #expect(reducer.groups(for: snapshot, preferences: prefs)[0].apps.map(\.isFocused) == [false, true, false])
+    prefs.excludedApps = ["A"]
+    #expect(reducer.groups(for: snapshot, preferences: prefs)[0].apps.map(\.isFocused) == [false])
+}

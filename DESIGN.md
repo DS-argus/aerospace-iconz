@@ -130,6 +130,13 @@ defaults are in Preferences.swift and operational defaults in Config.swift.
 Primary display, 49 pt offset, 600 pt content budget, 18 pt icons and 24 pt
 pills are the initial values. Use the Appearance and Themes pages to change them.
 
+## Focus indicator
+
+The batch separator carries the focused window ID from AeroSpace. No extra process
+is needed. Mark one icon in the focused workspace, respecting deduplication. If it
+would be in overflow, replace the last visible icon so the target stays clickable.
+Omit the indicator when focus is unknown. The default is a short underline.
+
 ## Interaction
 
 - Left-click pill → switch workspace. A click in the gap between pills goes to the nearer
