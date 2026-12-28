@@ -33,9 +33,14 @@ Hard requirements; everything below is how they're met.
   A 4 pt inset and a shared scale keep drawing and hit testing aligned. The
   background uses an active NSVisualEffectView with menu material and behind-window
   blending. The overlay inherits system appearance independently of Settings.
-  In full screen disable the blur and match the black backing behind the notch,
-  or hide the overlay when requested. Check each display on launch, Space and
-  screen changes, then once after 550 ms to allow transitions to settle.
+  Show Iconz uses a black backing in full screen. Show App Menu yields the
+  area to macOS. Double-tap can invert either choice until the transition ends.
+  Watch currentSystemPresentationOptions for native full-screen changes. On
+  a single display a native exit takes precedence over stale window geometry.
+  Multiple displays and borderless video use per-display window bounds.
+  Recheck on Space and display changes with a cancellable burst starting at
+  16 ms, ending after a stable change or 900 ms. No idle window enumeration.
+  Restore the menu material in the same redraw pass with animations disabled.
   The check uses on-screen bounds and layers 0 and -1, without capturing pixels.
 - Sample modifier flags every 20 ms to catch short taps. Check aggregate input ages
   only on a candidate release. Check menu visibility immediately on a toggle,

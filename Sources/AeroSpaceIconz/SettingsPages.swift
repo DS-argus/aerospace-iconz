@@ -293,8 +293,8 @@ struct SettingsPages: View {
                 number("Border width", \.activeBorderWidth, 0...6)
             }
             section("Menu Bar") {
-                row("Background", "Follows the macOS appearance and transparency settings.") {
-                    Text("Automatic").foregroundStyle(.secondary)
+                row("Background", "Uses the macOS menu material on the desktop.") {
+                    Text("System").foregroundStyle(.secondary)
                 }
                 line
                 colorRow("Inactive label", \.inactiveText)
@@ -459,7 +459,13 @@ struct SettingsPages: View {
                     _ in screens = NSScreen.screens
                 }
                 line
-                flag("Hide in full screen", \.hideInFullScreen, "Otherwise use a black background in full-screen Spaces.")
+                row("Full Screen Behavior", "Double-tap \(store.value.toggleKey) to switch temporarily.") {
+                    Picker("Full Screen Behavior", selection: $store.value.hideInFullScreen) {
+                        Text("Show Iconz").tag(false)
+                        Text("Show App Menu").tag(true)
+                    }.labelsHidden().frame(width: 166)
+                    resetPreference("Full Screen Behavior", \.hideInFullScreen)
+                }
                 line
                 number("Left offset", \.offset, 0...300)
                 line
