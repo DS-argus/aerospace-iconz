@@ -3,10 +3,11 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var startupHidden = false
     public var iconLimits: [String: Int] = [:]
     public var theme = "Nord"
-    public var background = "#2E3440"
+    public var activeBorder = "#8FBCBB"
+    public var activeBorderWidth = 1
     public var activeBackground = "#88C0D0"
     public var activeText = "#2E3440"
-    public var inactiveText = "#D8DEE9"
+    public var inactiveText = "auto"
     public var font = "System"
     public var fontSize = 12
     public var bold = false

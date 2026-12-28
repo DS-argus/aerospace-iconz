@@ -144,8 +144,16 @@ final class WorkspacePanel: NSPanel {
         animationBehavior = .none
         collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
         level = .statusBar
-        appearance = NSAppearance(named: .darkAqua)
-        contentView = stripView
+        isOpaque = false
+        backgroundColor = .clear
+        let surface = NSVisualEffectView()
+        surface.material = .menu
+        surface.blendingMode = .behindWindow
+        surface.state = .active
+        contentView = surface
+        stripView.frame = surface.bounds
+        stripView.autoresizingMask = [.width, .height]
+        surface.addSubview(stripView)
     }
 
     override var canBecomeKey: Bool { false }
@@ -153,7 +161,6 @@ final class WorkspacePanel: NSPanel {
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 
     func place(on screen: NSScreen, preferences: Preferences) {
-        backgroundColor = NSColor(iconzHex: preferences.background) ?? .windowBackgroundColor
         let height = max(screen.safeAreaInsets.top, NSStatusBar.system.thickness,
                          screen.frame.maxY - screen.visibleFrame.maxY)
         stripView.availableWidth = screen.auxiliaryTopLeftArea?.width ?? (screen.frame.width / 2)
@@ -178,6 +185,11 @@ final class StripView: NSView {
     }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
 
     override func draw(_ dirtyRect: NSRect) {
         guard let image else { return }

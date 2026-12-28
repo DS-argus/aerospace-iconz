@@ -34,7 +34,7 @@ struct SettingsPages: View {
     private var preview: some View {
         section("Live Preview") {
             ZStack(alignment: .leading) {
-                Color(hex: store.value.background)
+                MenuSurface()
                 if let image = store.preview {
                     Image(nsImage: image).resizable().aspectRatio(contentMode: .fit)
                         .frame(maxWidth: image.size.width, maxHeight: image.size.height)
@@ -71,9 +71,33 @@ struct SettingsPages: View {
         }.padding(.horizontal, 12).padding(.vertical, 9).frame(minHeight: 40)
     }
 
+    private func resetButton(_ title: String, disabled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: "arrow.counterclockwise")
+                .font(.system(size: 12, weight: .medium))
+                .frame(width: 20, height: 20)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.secondary)
+        .disabled(disabled)
+        .help("Reset " + title)
+        .accessibilityLabel("Reset " + title)
+    }
+
+    private func resetPreference<Value: Equatable>(
+        _ title: String, _ key: WritableKeyPath<Preferences, Value>
+    ) -> some View {
+        let original = Preferences()[keyPath: key]
+        return resetButton(title, disabled: store.value[keyPath: key] == original) {
+            store.value[keyPath: key] = original
+        }
+    }
+
     private func flag(_ title: String, _ key: WritableKeyPath<Preferences, Bool>, _ detail: String = "") -> some View {
         row(title, detail) {
             Toggle(title, isOn: $store.value[dynamicMember: key]).labelsHidden().toggleStyle(.switch)
+            resetPreference(title, key)
         }
     }
 
@@ -90,6 +114,7 @@ struct SettingsPages: View {
             Text("\(value.wrappedValue) \(unit)").monospacedDigit().foregroundStyle(.secondary)
                 .frame(width: 64, alignment: .trailing)
             Stepper(title, value: value, in: range, step: step).labelsHidden().controlSize(.small)
+            resetPreference(title, key)
         }
     }
 
@@ -107,6 +132,7 @@ struct SettingsPages: View {
                             } catch { message = error.localizedDescription }
                             login = LaunchAtLoginItem(status: SMAppService.mainApp.status)
                         })).labelsHidden().toggleStyle(.switch)
+                            .padding(.trailing, 32) // Align switches without resetting the system login item.
                     }
                 }
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -143,6 +169,7 @@ struct SettingsPages: View {
                         .accessibilityLabel("Inactive opacity")
                     Text(store.value.inactiveOpacity.formatted(.percent.precision(.fractionLength(0))))
                         .monospacedDigit().foregroundStyle(.secondary).frame(width: 87, alignment: .trailing)
+                    resetPreference("Inactive opacity", \.inactiveOpacity)
                 }
             }
             section("Workspace Shape") {
@@ -163,6 +190,7 @@ struct SettingsPages: View {
                         Divider()
                         ForEach(NSFontManager.shared.availableFontFamilies.sorted(), id: \.self) { Text($0).tag($0) }
                     }.labelsHidden().frame(width: 220)
+                    resetPreference("Label font", \.font)
                 }
                 line
                 number("Font size", \.fontSize, 8...24)
@@ -175,20 +203,30 @@ struct SettingsPages: View {
     }
 
     private func colorWell(_ title: String, _ hex: Binding<String>, custom: Bool = true) -> some View {
-        ColorPicker(title, selection: Binding(get: { Color(hex: hex.wrappedValue) }, set: { color in
+        ColorPicker(title, selection: Binding(get: { hex.wrappedValue == "auto" ? Color(nsColor: .labelColor) : Color(hex: hex.wrappedValue) }, set: { color in
             guard let rgb = NSColor(color).usingColorSpace(.sRGB) else { return }
             let bytes = [rgb.redComponent, rgb.greenComponent, rgb.blueComponent].map {
                 min(255, max(0, Int(($0 * 255).rounded())))
             }
             hex.wrappedValue = String(format: "#%02X%02X%02X", bytes[0], bytes[1], bytes[2])
-            if custom { store.value.theme = "Custom" }
+            if custom { store.value.theme = Palette.matching(store.value) }
         }), supportsOpacity: false).labelsHidden()
     }
 
     private func colorRow(_ title: String, _ key: WritableKeyPath<Preferences, String>) -> some View {
-        row(title) {
-            Text(store.value[keyPath: key]).font(.system(.callout, design: .monospaced)).foregroundStyle(.secondary)
-            colorWell(title, $store.value[dynamicMember: key])
+        let active = key != \Preferences.inactiveText
+        let original = Preferences()[keyPath: key]
+        let value = store.value[keyPath: key]
+        return row(title) {
+            Text(value == "auto" ? "Automatic" : value)
+                .font(.system(.callout, design: .monospaced)).foregroundStyle(.secondary)
+            colorWell(title, $store.value[dynamicMember: key], custom: active)
+            resetButton(title, disabled: value == original) {
+                var next = store.value
+                next[keyPath: key] = original
+                if active { next.theme = Palette.matching(next) }
+                store.value = next
+            }
         }
     }
 
@@ -202,30 +240,45 @@ struct SettingsPages: View {
                         } label: {
                             VStack(spacing: 8) {
                                 HStack(spacing: 6) {
-                                    Text("1").foregroundStyle(Color(hex: preset.colors[3]))
-                                    Text("2").foregroundStyle(Color(hex: preset.colors[2]))
+                                    Text("1").foregroundStyle(Color(nsColor: NSColor(iconzHex: store.value.inactiveText) ?? .labelColor))
+                                    Text("2").foregroundStyle(Color(hex: preset.label))
                                         .padding(.horizontal, 7).padding(.vertical, 3)
-                                        .background(Color(hex: preset.colors[1]), in: RoundedRectangle(cornerRadius: 6))
-                                    Text("3").foregroundStyle(Color(hex: preset.colors[3]))
+                                        .background(Color(hex: preset.fill), in: RoundedRectangle(cornerRadius: 6))
+                                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color(hex: preset.stroke), lineWidth: 1))
+                                    Text("3").foregroundStyle(Color(nsColor: NSColor(iconzHex: store.value.inactiveText) ?? .labelColor))
                                 }
                                 .font(.system(size: 12, weight: .bold))
                                 .frame(maxWidth: .infinity, minHeight: 52)
-                                .background(Color(hex: preset.colors[0]), in: RoundedRectangle(cornerRadius: 9))
+                                .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 9))
                                 .overlay(RoundedRectangle(cornerRadius: 9).stroke(
-                                    store.value.theme == preset.id ? Color.iris : .white.opacity(0.12),
-                                    lineWidth: store.value.theme == preset.id ? 2 : 1))
+                                    Palette.matching(store.value) == preset.id ? Color.iris : .white.opacity(0.12),
+                                    lineWidth: Palette.matching(store.value) == preset.id ? 2 : 1))
                                 Text(preset.id).font(.callout).lineLimit(1)
                             }
                         }.buttonStyle(.plain)
                     }
                 }.padding(12)
             }
-            section("Colors") {
-                colorRow("Bar background", \.background)
+            section("Active Workspace") {
+                row("Preset", "Only the focused workspace uses these colors.") {
+                    Text(Palette.matching(store.value)).foregroundStyle(.secondary)
+                    resetButton("Preset", disabled: Palette.matching(store.value) == "Nord") {
+                        store.value = Palette.all[0].applying(to: store.value)
+                    }
+                }
                 line
-                colorRow("Active workspace", \.activeBackground)
+                colorRow("Fill", \.activeBackground)
                 line
-                colorRow("Active label", \.activeText)
+                colorRow("Label", \.activeText)
+                line
+                colorRow("Border", \.activeBorder)
+                line
+                number("Border width", \.activeBorderWidth, 0...6)
+            }
+            section("Menu Bar") {
+                row("Background", "Follows the macOS appearance and transparency settings.") {
+                    Text("Automatic").foregroundStyle(.secondary)
+                }
                 line
                 colorRow("Inactive label", \.inactiveText)
             }
@@ -256,11 +309,8 @@ struct SettingsPages: View {
             Text(name).lineLimit(1).frame(width: 42, alignment: .leading).help(name)
             TextField("Display name", text: label, prompt: Text(name))
                 .textFieldStyle(.roundedBorder).accessibilityLabel("Workspace \(name) name")
-            HStack(spacing: 2) {
-                colorWell("Workspace \(name) accent", tint, custom: false)
-                Button { store.value.accents[name] = nil } label: { Image(systemName: "arrow.counterclockwise") }
-                    .buttonStyle(.plain).disabled(store.value.accents[name] == nil).help("Use theme color")
-            }.frame(width: 72)
+            colorWell("Workspace \(name) accent", tint, custom: false)
+                .frame(width: 54).help("Workspace color. Right-click the row to reset.")
             Picker("Icon limit for \(name)", selection: Binding(
                 get: { store.value.iconLimits[name] ?? 0 },
                 set: { store.value.iconLimits[name] = $0 == 0 ? nil : $0 }
@@ -270,8 +320,18 @@ struct SettingsPages: View {
             }.labelsHidden().frame(width: 71).controlSize(.small)
             Toggle("Show \(name)", isOn: include(name, \.hidden)).labelsHidden().toggleStyle(.checkbox).frame(width: 54)
             Toggle("Icons on \(name)", isOn: include(name, \.noIcons)).labelsHidden().toggleStyle(.checkbox).frame(width: 54)
+            resetButton("Workspace \(name)", disabled: !WorkspaceReset.all.isModified(name, in: store.value)) {
+                WorkspaceReset.all.apply(name, to: &store.value)
+            }
         }
         .padding(.horizontal, 12).frame(height: 39).contentShape(Rectangle())
+        .contextMenu {
+            ForEach(WorkspaceReset.allCases, id: \.self) { reset in
+                if reset == .all { Divider() }
+                Button("Reset " + reset.rawValue) { reset.apply(name, to: &store.value) }
+                    .disabled(!reset.isModified(name, in: store.value))
+            }
+        }
         .dropDestination(for: String.self) { items, _ in
             guard let item = items.first, let index = names.firstIndex(of: item),
                   let target = names.firstIndex(of: name), index != target else { return false }
@@ -297,10 +357,11 @@ struct SettingsPages: View {
                 HStack(spacing: 12) {
                     Text("Workspace").lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                     Button("Restore order") { store.value.order = [] }.disabled(store.value.order.isEmpty)
-                    Text("Accent").frame(width: 72)
+                    Text("Accent").frame(width: 54)
                     Text("Limit").frame(width: 71)
                     Text("Show").frame(width: 54)
                     Text("Icons").frame(width: 54)
+                    Color.clear.frame(width: 20, height: 1)
                 }.font(.callout).foregroundStyle(.secondary).padding(.horizontal, 12).frame(height: 36)
                 ForEach(names, id: \.self) { name in
                     line
@@ -312,6 +373,7 @@ struct SettingsPages: View {
                 HStack {
                     TextField("App name or bundle identifier", text: $excluded).onSubmit(addExcluded)
                     Button("Add", action: addExcluded).disabled(excluded.trimmingCharacters(in: .whitespaces).isEmpty)
+                    resetPreference("Hidden app icons", \.excludedApps)
                 }.padding(12)
                 ForEach(store.value.excludedApps, id: \.self) { name in
                     line
@@ -337,6 +399,7 @@ struct SettingsPages: View {
                     Picker("Double-tap key", selection: $store.value.toggleKey) {
                         ForEach(["Option", "Control", "Shift", "Command"], id: \.self) { Text($0).tag($0) }
                     }.labelsHidden().frame(width: 124)
+                    resetPreference("Double-tap key", \.toggleKey)
                 }
                 line
                 number("Double-tap interval", \.doubleTapMS, 200...900, "ms", step: 25)
@@ -367,6 +430,7 @@ struct SettingsPages: View {
                             Text("Disconnected display").tag(store.value.display)
                         }
                     }.labelsHidden().frame(width: 234)
+                    resetPreference("Display", \.display)
                 }
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) {
                     _ in screens = NSScreen.screens
@@ -448,24 +512,80 @@ struct SettingsPages: View {
     }
 }
 
+private struct MenuSurface: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let surface = NSVisualEffectView()
+        surface.material = .menu
+        surface.state = .active
+        surface.blendingMode = .withinWindow
+        return surface
+    }
+
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {
+        view.appearance = NSApp.effectiveAppearance
+    }
+}
+
 struct Palette: Identifiable {
     let id: String
-    let colors: [String]
+    let fill: String
+    let label: String
+    let stroke: String
     static let all = [
-        Palette(id: "Nord", colors: ["#2E3440", "#88C0D0", "#2E3440", "#D8DEE9"]),
-        Palette(id: "System", colors: ["#262628", "#0A84FF", "#FFFFFF", "#F2F2F7"]),
-        Palette(id: "Catppuccin", colors: ["#1E1E2E", "#CBA6F7", "#11111B", "#CDD6F4"]),
-        Palette(id: "Tokyo Night", colors: ["#1A1B26", "#7AA2F7", "#15161E", "#C0CAF5"]),
-        Palette(id: "Monochrome", colors: ["#161616", "#F5F5F5", "#161616", "#BEBEBE"])
+        Palette(id: "Nord", fill: "#88C0D0", label: "#2E3440", stroke: "#8FBCBB"),
+        Palette(id: "System", fill: "#0A84FF", label: "#FFFFFF", stroke: "#64B5FF"),
+        Palette(id: "Catppuccin", fill: "#CBA6F7", label: "#11111B", stroke: "#F5C2E7"),
+        Palette(id: "Tokyo Night", fill: "#7AA2F7", label: "#15161E", stroke: "#7DCFFF"),
+        Palette(id: "Monochrome", fill: "#F5F5F5", label: "#161616", stroke: "#BEBEBE")
     ]
+
+    static func matching(_ prefs: Preferences) -> String {
+        all.first {
+            $0.fill == prefs.activeBackground.uppercased() &&
+            $0.label == prefs.activeText.uppercased() &&
+            $0.stroke == prefs.activeBorder.uppercased()
+        }?.id ?? "Custom"
+    }
 
     func applying(to previous: Preferences) -> Preferences {
         var prefs = previous
         prefs.theme = id
-        prefs.background = colors[0]
-        prefs.activeBackground = colors[1]
-        prefs.activeText = colors[2]
-        prefs.inactiveText = colors[3]
+        prefs.activeBackground = fill
+        prefs.activeText = label
+        prefs.activeBorder = stroke
         return prefs
+    }
+}
+
+/// Resets within one row keep the global workspace order and every other row intact.
+enum WorkspaceReset: String, CaseIterable {
+    case label = "Display Name"
+    case accent = "Accent Color"
+    case limit = "Icon Limit"
+    case visibility = "Workspace Visibility"
+    case icons = "Icon Visibility"
+    case all = "All Workspace Overrides"
+
+    func isModified(_ name: String, in prefs: Preferences) -> Bool {
+        switch self {
+        case .label: prefs.labels[name] != nil
+        case .accent: prefs.accents[name] != nil
+        case .limit: prefs.iconLimits[name] != nil
+        case .visibility: prefs.hidden.contains(name)
+        case .icons: prefs.noIcons.contains(name)
+        case .all: Self.allCases.contains { $0 != .all && $0.isModified(name, in: prefs) }
+        }
+    }
+
+    func apply(_ name: String, to prefs: inout Preferences) {
+        switch self {
+        case .label: prefs.labels[name] = nil
+        case .accent: prefs.accents[name] = nil
+        case .limit: prefs.iconLimits[name] = nil
+        case .visibility: prefs.hidden.removeAll { $0 == name }
+        case .icons: prefs.noIcons.removeAll { $0 == name }
+        case .all:
+            for field in Self.allCases where field != .all { field.apply(name, to: &prefs) }
+        }
     }
 }

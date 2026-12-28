@@ -43,7 +43,9 @@ public enum PreferencesFile {
             case .text(let path):
                 let value = try line.string()
                 switch path {
-                case \Preferences.background, \Preferences.activeBackground, \Preferences.activeText, \Preferences.inactiveText:
+                case \Preferences.inactiveText where value == "auto":
+                    break
+                case \Preferences.activeBorder, \Preferences.activeBackground, \Preferences.activeText, \Preferences.inactiveText:
                     try checkColor(value)
                 case \Preferences.theme:
                     guard ["Nord", "System", "Catppuccin", "Tokyo Night", "Monochrome", "Custom"].contains(value)
@@ -86,7 +88,8 @@ public enum PreferencesFile {
 
     private static var fields: [String: Field] { [
         "enabled": .flag(\.enabled), "startupHidden": .flag(\.startupHidden),
-        "theme": .text(\.theme), "background": .text(\.background),
+        "theme": .text(\.theme), "activeBorder": .text(\.activeBorder),
+        "activeBorderWidth": .integer(\.activeBorderWidth, 0...6),
         "activeBackground": .text(\.activeBackground), "activeText": .text(\.activeText),
         "inactiveText": .text(\.inactiveText), "font": .text(\.font), "fontSize": .integer(\.fontSize, 8...24),
         "bold": .flag(\.bold), "iconSize": .integer(\.iconSize, 10...32), "iconGap": .integer(\.iconGap, 0...24),
@@ -142,6 +145,9 @@ public enum PreferencesFile {
                         line.spaces()
                         let start = line.rest.startIndex
                         switch section {
+                        case "" where key == "background":
+                            // v1.4 painted the entire panel. Consume old colors until the next save.
+                            try checkColor(line.string())
                         case "iconLimits": values.iconLimits[key] = try line.integer(1...16)
                         case "labels": values.labels[key] = try line.string()
                         case "accents":
@@ -162,6 +168,11 @@ public enum PreferencesFile {
                     let subject = key.isEmpty ? "" : " (\(key))"
                     throw Problem("Line \(i + 1)\(subject): \(error.localizedDescription)")
                 }
+            }
+            if positions[""]?["background"] != nil {
+                let oldLabels = ["Nord": "#D8DEE9", "System": "#F2F2F7", "Catppuccin": "#CDD6F4",
+                                 "Tokyo Night": "#C0CAF5", "Monochrome": "#BEBEBE"]
+                if oldLabels[values.theme] == values.inactiveText { values.inactiveText = "auto" }
             }
         }
 
@@ -185,7 +196,8 @@ public enum PreferencesFile {
                     rows = ["", "[\(section)]"]
                 }
                 let locations = positions[section] ?? [:]
-                for (key, location) in locations where new[key] != old[key] {
+                for (key, location) in locations where new[key] != old[key] ||
+                    (section.isEmpty && locations["background"] != nil && ["background", "inactiveText"].contains(key)) {
                     if let value = new[key] {
                         rows[location.index].replaceSubrange(location.span, with: value)
                     } else {

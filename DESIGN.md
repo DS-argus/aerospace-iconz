@@ -31,7 +31,8 @@ Hard requirements; everything below is how they're met.
   The default is the primary display. Specific displays use UUIDs with a primary fallback.
   It covers the menu titles from x = 49 pt to the notch or center of the screen.
   A 4 pt inset and a shared scale keep drawing and hit testing aligned. The
-  background is opaque Nord polar night (#2E3440) with dark appearance.
+  background uses an active NSVisualEffectView with menu material and behind-window
+  blending. The overlay inherits system appearance independently of Settings.
 - Sample modifier state and aggregate input counts every 20 ms. Two standalone
   Option taps (each up to 300 ms, releases within 450 ms) toggle the panel.
   Other modifiers, key presses, clicks and scroll events cancel the sequence.
@@ -115,7 +116,13 @@ The focused pill keeps its icon limit while other pills shrink towards one icon
 when over the width budget. The panel scales the image and hit coordinates together.
 Empty pills retain their label. A mode badge and overflow menus remain available.
 
-The default Nord palette uses #2E3440 and #88C0D0. Geometry and typography
+Controls reset individually from Preferences(). Workspace overrides reset per
+field or per row, independently of order. The selected preset changes the
+focused fill, label and stroke. Nord defaults to #88C0D0, #2E3440 and #8FBCBB
+with a 1 pt border. Inactive labels default to the system label color. The
+other-display outline keeps its own width. Legacy saved strip colors are
+removed on the next write and old default inactive labels become automatic.
+Geometry and typography
 defaults are in Preferences.swift and operational defaults in Config.swift.
 Primary display, 49 pt offset, 600 pt content budget, 18 pt icons and 24 pt
 pills are the initial values. Use the Appearance and Themes pages to change them.

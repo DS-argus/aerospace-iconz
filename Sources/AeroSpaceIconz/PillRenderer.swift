@@ -73,12 +73,15 @@ struct PillRenderer {
         let inactiveText = NSColor(iconzHex: prefs.inactiveText) ?? .labelColor
         let activeText = NSColor(iconzHex: prefs.activeText) ?? .white
         let activeFill = NSColor(iconzHex: prefs.activeBackground) ?? .controlAccentColor
+        let border = NSColor(iconzHex: prefs.activeBorder) ?? .separatorColor
         let image = NSImage(size: size, flipped: false) { _ in
             for (index, pill) in layout.pills.enumerated() {
                 let frame = layout.frames[index]
                 let rect = NSRect(x: frame.x, y: 0, width: frame.width, height: metrics.pillHeight)
                 // Inset by half the stroke so an outline stays inside the image.
-                let inset = pill.emphasis == .outline ? config.visibleStrokeWidth / 2 : 0
+                let width = pill.emphasis == .fill ? Double(prefs.activeBorderWidth)
+                    : (pill.emphasis == .outline ? config.visibleStrokeWidth : 0)
+                let inset = min(width / 2, rect.width / 2, rect.height / 2)
                 let path = NSBezierPath(roundedRect: rect.insetBy(dx: inset, dy: inset),
                                         xRadius: metrics.cornerRadius, yRadius: metrics.cornerRadius)
                 let accent = pill.workspace.flatMap { prefs.accents[$0.rawValue] }.flatMap(NSColor.init(iconzHex:))
@@ -87,10 +90,15 @@ struct PillRenderer {
                 case .fill:
                     (accent ?? activeFill).setFill()
                     path.fill()
+                    if width > 0 {
+                        border.setStroke()
+                        path.lineWidth = width
+                        path.stroke()
+                    }
                     textColor = activeText
                 case .outline:
                     if config.visibleStrokeWidth > 0 {
-                        (accent ?? activeFill).withAlphaComponent(config.visibleStrokeAlpha).setStroke()
+                        textColor.withAlphaComponent(config.visibleStrokeAlpha).setStroke()
                         path.lineWidth = config.visibleStrokeWidth
                         path.stroke()
                     }

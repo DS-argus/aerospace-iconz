@@ -9,8 +9,8 @@ Release the key twice within 450 ms. The selection stays until the next
 double tap. Reopening the app restores the strip if enabled and opens Settings.
 Clicking empty space has no effect.
 
-The strip uses a nonactivating Nord panel and displays the icons of the apps
-in each workspace. Keep the macOS menu bar visible for normal desktop use.
+The strip uses the macOS menu material and follows the system appearance.
+The active workspace uses Nord colors by default. Keep the macOS menu bar visible for normal desktop use.
 
 - **Updates instantly** when you switch workspaces, open or close apps, or move windows.
 - **One pill per workspace with windows**, plus the one you're on even when it's empty. The
@@ -74,6 +74,22 @@ and **⌘[** or **⌘]** to move through previously visited pages.
 These settings only change Iconz. Workspace names in AeroSpace and key bindings
 remain intact. Login registration is managed by macOS.
 
+### Restore an individual setting
+
+Click the circular arrow next to a control to restore its factory value. It is
+disabled at the default. The preset arrow restores the three Nord colors and
+keeps your border width. In Workspaces, the arrow restores just that row.
+Right-click a row to reset one override. Restore order is separate. The macOS
+login item is independent of preference resets.
+
+### Menu bar colors
+
+The background uses AppKit menu material in a separate panel. macOS chooses
+its appearance, so it can differ slightly from the adjacent native menu bar.
+Use Themes to adjust the active fill, text and border. Set border width to 0
+for no outline. Inactive labels use the system label color by default.
+The legacy `background` setting is ignored and removed on the next save.
+
 ### Editing the file
 
 Settings are saved automatically in `~/.config/aerospace-iconz/config.toml`
@@ -100,7 +116,7 @@ excludedApps = ["com.apple.finder"]
 Use one assignment per line, decimal numbers, booleans, quoted strings,
 single-line arrays of strings and the three tables above. The supported
 keys and ranges are in [PreferencesFile.swift](Sources/IconzCore/PreferencesFile.swift).
-Colors use `#RRGGBB`. Choosing a preset writes its four colors. When editing
+Colors use `#RRGGBB`. Choosing a preset writes the focused fill, label and border colors. When editing
 by hand, change the color values themselves and set `theme = "Custom"`.
 
 External saves reload automatically. An invalid file shows a warning in
