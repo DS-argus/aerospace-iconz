@@ -60,7 +60,10 @@ Everything goes through the public `aerospace` CLI.
   `window-detected`, `binding-triggered`, `mode-changed`). Restarted if it exits, after
   1 / 2 / 5 / 10 s for consecutive failures; the first event after a restart resets the backoff.
 - **State:** batch the two reads below into one fixed `aerospace eval` expression.
-  Separate the JSON arrays with a standalone sentinel line. A CLI reporting
+  Separate the JSON arrays with a standalone sentinel line. If window ID
+  interpolation fails on an empty workspace, emit the bare sentinel in the
+  same eval call. Keep every occupied workspace and show the focused empty
+  workspace with its label and no app indicator. A CLI reporting
   unsupported syntax (exit 2) falls back to separate reads. A timeout never
   launches a second attempt.
   - `list-workspaces --all --json` reports names, focus and visibility.

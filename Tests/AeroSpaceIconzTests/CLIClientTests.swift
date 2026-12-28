@@ -9,7 +9,7 @@ import Testing
 /// With `listCommandsHang`, the `list-*` commands never answer. With `modesFail`, only
 /// `list-modes` fails.
 private func fakeAerospace(
-    subscriptionStaysAlive: Bool = false, listCommandsHang: Bool = false, modesFail: Bool = false
+    subscriptionStaysAlive: Bool = false, listCommandsHang: Bool = false, modesFail: Bool = false, emptyFocus: Bool = false
 ) throws -> String {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -20,9 +20,19 @@ private func fakeAerospace(
     let script = """
     #!/bin/sh
     case "$*" in
-      'eval list-workspaces --all --json --format "%{workspace} %{workspace-is-focused} %{workspace-is-visible}"; echo -- __ICONZ__%{window-id}; list-windows --all --json --format "%{window-id} %{app-bundle-id} %{app-name} %{app-pid} %{workspace}"')
-        \(hang) echo '[{"workspace":"1","workspace-is-focused":true,"workspace-is-visible":true}]'
-        echo __ICONZ__5
+      'eval list-workspaces --all --json --format "%{workspace} %{workspace-is-focused} %{workspace-is-visible}"; echo -- __ICONZ__%{window-id}'*'; list-windows --all --json --format "%{window-id} %{app-bundle-id} %{app-name} %{app-pid} %{workspace}"')
+        \(hang)
+        if \(emptyFocus ? "true" : "false"); then
+          echo '[{"workspace":"1","workspace-is-focused":false,"workspace-is-visible":false},{"workspace":"5","workspace-is-focused":true,"workspace-is-visible":true}]'
+          # Failed window interpolation prints nothing. The last list still exits 0.
+          echo "No window is focused" >&2
+          case "$2" in
+            *'__ICONZ__%{window-id} || echo -- __ICONZ__;'*) echo __ICONZ__ ;;
+          esac
+        else
+          echo '[{"workspace":"1","workspace-is-focused":true,"workspace-is-visible":true}]'
+          echo __ICONZ__5
+        fi
         echo '[{"app-bundle-id":"a.b","app-name":"A","app-pid":1,"window-id":5,"workspace":"1"}]' ;;
       "list-modes --current --json")
         \(hang) \(modesFail ? "exit 1;" : "") echo '[{"mode-id":"service"}]' ;;
@@ -59,6 +69,21 @@ private func makeClient(_ path: String, timeout: Duration = .seconds(5)) -> CLIC
             workspaces: [WorkspaceInfo(name: "1", isFocused: true, isVisible: true)],
             windows: [WindowInfo(id: 5, appBundleId: "a.b", appName: "A", appPid: 1, workspace: "1")], focusedWindow: 5
         ))
+    }
+
+    @Test func emptyFocusRetainsOccupiedWorkspacesAndShowsOnlyTheNewLabel() async throws {
+        let client = makeClient(try fakeAerospace(emptyFocus: true))
+        let snapshot = try await client.snapshot()
+        #expect(snapshot.focusedWindow == nil)
+        var reducer = WorkspaceReducer()
+        let layout = PillLayout(groups: reducer.groups(for: snapshot), config: Config.standard.layout,
+                                measure: { Double($0.count) * 10 })
+        #expect(layout.pills.map(\.label) == ["1", "5"])
+        #expect(layout.pills.map { $0.icons.count } == [1, 0])
+        #expect(layout.pills.last?.emphasis == .fill)
+        #expect(layout.pills.first?.icons.first?.isFocused == false)
+        let frame = try #require(layout.frames.last)
+        #expect(layout.target(atX: frame.x + frame.width / 2) == .select(.workspace("5")))
     }
 
     @Test func modeReadsTheCurrentMode() async throws {
