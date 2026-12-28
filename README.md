@@ -40,6 +40,14 @@ make install
 This builds a release, assembles `AeroSpaceIconz.app`, signs it ad hoc, installs it to
 `~/Applications` and launches it. Run `make install` again after pulling changes.
 
+Updates save config.toml to a private timestamped folder in
+`~/Library/Application Support/AeroSpaceIconz/Backups/` when it exists.
+The installer waits for the old app to exit, checks the new process and
+restores the previous bundle on launch failure. Run `make test` to exercise
+that path with a temporary home directory and stub launch commands.
+Unversioned settings remain readable. Saving adds `schemaVersion = 1`.
+Newer schemas are rejected so an older app cannot silently overwrite them.
+
 To start it when you log in, right-click the item and choose **Launch at Login**.
 
 AeroSpace has its own menu bar icon. If you want only this one, hide AeroSpace's

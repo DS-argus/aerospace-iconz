@@ -6,6 +6,7 @@ INSTALL_TO := $(HOME)/Applications/$(APP).app
 
 test:
 	swift test
+	bash scripts/test-install.sh
 
 build:
 	swift build -c release
@@ -24,11 +25,7 @@ icon:
 
 # Replaces the installed copy and relaunches it.
 install: build
-	-pkill -x $(APP)
-	mkdir -p $(HOME)/Applications
-	rm -rf $(INSTALL_TO)
-	cp -R $(BUNDLE) $(INSTALL_TO)
-	open $(INSTALL_TO)
+	bash scripts/install.sh "$(BUNDLE)"
 
 run: build
 	-pkill -x $(APP)
