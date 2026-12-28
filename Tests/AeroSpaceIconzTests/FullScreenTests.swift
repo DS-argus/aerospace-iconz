@@ -21,3 +21,21 @@ import Testing
     }
     #expect(throws: (any Error).self) { try PreferencesFile.decode("style = \"invalid\"") }
 }
+
+@MainActor @Test func panelRestoresMenuMaterialOnTheExitPass() throws {
+    _ = NSApplication.shared
+    guard let screen = NSScreen.screens.first else { return }
+    let panel = WorkspacePanel()
+    defer { panel.close() }
+    let material = try #require(panel.contentView?.subviews.compactMap { $0 as? NSVisualEffectView }.first)
+    for _ in 0..<3 {
+        panel.place(on: screen, preferences: Preferences(), fullScreen: true)
+        #expect(material.isHidden && panel.backgroundColor == .black)
+        panel.place(on: screen, preferences: Preferences(), fullScreen: false)
+        #expect(!material.isHidden)
+        #expect(material.material == .menu)
+        #expect(panel.backgroundColor == .clear)
+        #expect(panel.appearance == nil)
+        #expect(!panel.fullScreen)
+    }
+}

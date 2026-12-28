@@ -89,10 +89,19 @@ remain intact. Login registration is managed by macOS.
 ### Layout and full screen
 
 Select Pill, Underline, Minimal, Segmented, Icon Only or Compact in Appearance.
-Adjust the active app marker independently. In a detected full-screen Space,
-the bar uses black instead of menu blur. Choose Displays → Hide in full screen
-to remove it entirely on that display. Detection uses window geometry, so a
-borderless app occupying the entire screen may also match.
+Adjust the active app marker independently. In **Displays → Full Screen Behavior**, choose one of two modes.
+
+- **Show Iconz** (default) keeps workspaces visible when macOS shows the menu bar.
+  Iconz automatically uses a black backing in full screen and restores the system
+  menu material on exit. This overlay approximates the native bar and does not
+  read its pixels or change the Mac’s wallpaper or transparency preferences.
+- **Show App Menu** leaves the native menu area clear. If macOS hides the menu
+  bar in full screen, move the pointer to the top edge to reveal it.
+
+Double-tap the configured modifier to switch temporarily. The normal desktop
+choice is remembered independently on a single display. Existing TOML files
+use the same `hideInFullScreen` key (`false` for Iconz, `true` for app menus).
+Geometry detection can also match a borderless window covering a display.
 
 ### Restore an individual setting
 

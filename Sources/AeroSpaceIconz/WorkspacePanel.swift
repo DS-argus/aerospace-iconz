@@ -21,7 +21,11 @@ final class PanelManager: NSObject {
     private var panels: [WorkspacePanel] = []
     private var image: NSImage?
     private var fullscreenDisplays: Set<CGDirectDisplayID> = []
+    private var transition = FullScreenTransition(presenting: false)
+    private var presentationObservation: NSKeyValueObservation?
     private var settle: Task<Void, Never>?
+    private var normalVisible = true
+    private var fullScreenMenu = FullScreenMenu()
     private var initial = true
     private var toggle = OptionToggle()
     private var modifier: NSEvent.ModifierFlags = .option
@@ -30,7 +34,11 @@ final class PanelManager: NSObject {
 
     override init() {
         super.init()
-        fullscreenDisplays = FullScreenProbe.displays()
+        fullscreenDisplays = resolveDisplays()
+        presentationObservation = NSApp.observe(\.currentSystemPresentationOptions, options: [.old, .new]) { [weak self] _, change in
+            guard change.oldValue?.contains(.fullScreen) != change.newValue?.contains(.fullScreen) else { return }
+            Task { @MainActor [weak self] in self?.screenChanged() }
+        }
         NotificationCenter.default.addObserver(self, selector: #selector(screenChanged),
             name: NSApplication.didChangeScreenParametersNotification, object: nil)
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(screenChanged),
@@ -40,10 +48,12 @@ final class PanelManager: NSObject {
     func apply(_ prefs: Preferences) {
         let reset = initial || prefs.enabled != preferences.enabled || prefs.toggleKey != preferences.toggleKey ||
             prefs.doubleTapMS != preferences.doubleTapMS
+        if reset || prefs.hideInFullScreen != preferences.hideInFullScreen { fullScreenMenu.reset() }
         preferences = prefs
         if reset {
             modifier = Self.modifier(for: prefs.toggleKey)
             toggle = OptionToggle(doubleTapMS: prefs.doubleTapMS, startupHidden: initial && prefs.startupHidden)
+            normalVisible = toggle.showWorkspaces
             initial = false
         }
         reposition()
@@ -66,18 +76,46 @@ final class PanelManager: NSObject {
 
     func restoreWorkspaces() {
         toggle = OptionToggle(doubleTapMS: preferences.doubleTapMS)
+        normalVisible = true
+        fullScreenMenu.reset()
         updateVisibility()
     }
 
+    private func resolveDisplays() -> Set<CGDirectDisplayID> {
+        let ids = NSScreen.screens.compactMap {
+            ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
+        }
+        return transition.resolve(measured: FullScreenProbe.displays(), screens: ids,
+                                  presenting: NSApp.currentSystemPresentationOptions.contains(.fullScreen))
+    }
+
     @objc private func screenChanged() {
-        onHide?()
-        fullscreenDisplays = FullScreenProbe.displays()
-        reposition()
-        // Space changes can precede the video window reaching its final bounds.
         settle?.cancel()
+        onHide?()
+        let previous = fullscreenDisplays
+        fullscreenDisplays = resolveDisplays()
+        if previous != fullscreenDisplays { fullScreenMenu.reset() }
+        reposition()
+        let start = ContinuousClock.now
         settle = Task { [weak self] in
-            do { try await Task.sleep(for: .milliseconds(550)) } catch { return }
-            self?.fullscreenDisplays = FullScreenProbe.displays()
+            var stable = 0
+            // Absolute offsets, not accumulated sleeps. No idle window-list polling.
+            for ms in [16, 40, 80, 140, 220, 340, 480, 650, 900] {
+                do { try await Task.sleep(until: start + .milliseconds(ms), clock: .continuous) }
+                catch { return }
+                guard !Task.isCancelled, let self else { return }
+                let detected = self.resolveDisplays()
+                if detected != self.fullscreenDisplays {
+                    self.fullscreenDisplays = detected
+                    self.fullScreenMenu.reset()
+                    self.reposition()
+                    stable = 0
+                } else {
+                    stable += 1
+                }
+                if detected != previous && stable >= 2 && ms >= 140 { break }
+            }
+            self?.transition.finish()
             self?.reposition()
         }
     }
@@ -141,6 +179,10 @@ final class PanelManager: NSObject {
                     min($0, CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $1))
                 }
         }
+        if prior != toggle.showWorkspaces {
+            if panels.contains(where: \.fullScreen) { fullScreenMenu.toggle() }
+            if panels.contains(where: { !$0.fullScreen }) { normalVisible.toggle() }
+        }
         if prior != toggle.showWorkspaces || now >= visibilityDeadline {
             visibilityDeadline = now + 0.25
             updateVisibility()
@@ -148,10 +190,12 @@ final class PanelManager: NSObject {
     }
 
     private func updateVisibility() {
-        let show = preferences.enabled && toggle.showWorkspaces &&
+        let show = preferences.enabled &&
             (image?.size.width ?? 0) > 1 && NSMenu.menuBarVisible()
         for panel in panels {
-            let visible = show && !(preferences.hideInFullScreen && panel.fullScreen)
+            let selected = panel.fullScreen
+                ? fullScreenMenu.showsIconz(hideByDefault: preferences.hideInFullScreen) : normalVisible
+            let visible = show && selected
             guard panel.isVisible != visible else { continue }
             if visible { panel.orderFrontRegardless() } else { onHide?(); panel.orderOut(nil) }
         }
@@ -196,9 +240,17 @@ final class WorkspacePanel: NSPanel {
     func place(on screen: NSScreen, preferences: Preferences, fullScreen: Bool) {
         if self.fullScreen != fullScreen {
             self.fullScreen = fullScreen
-            surface.isHidden = fullScreen
-            backgroundColor = fullScreen ? .black : .clear
-            appearance = fullScreen ? NSAppearance(named: .darkAqua) : nil
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0
+                context.allowsImplicitAnimation = false
+                surface.isHidden = fullScreen
+                backgroundColor = fullScreen ? .black : .clear
+                appearance = fullScreen ? NSAppearance(named: .darkAqua) : nil
+                contentView?.needsDisplay = true
+                surface.needsDisplay = true
+                stripView.needsDisplay = true
+                displayIfNeeded()
+            }
         }
         let height = max(screen.safeAreaInsets.top, NSStatusBar.system.thickness,
                          screen.frame.maxY - screen.visibleFrame.maxY)
