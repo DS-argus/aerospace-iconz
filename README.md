@@ -126,6 +126,10 @@ changes. Use Advanced → Export to save a portable copy.
 
 ## Develop
 
+Run `python3 scripts/bench-snapshot.py` with AeroSpace running to compare
+20 alternating read-only samples of the old and new CLI snapshot paths.
+This measures process and query time only, excluding UI rendering.
+
 ```bash
 make test
 swift build && .build/debug/AeroSpaceIconz --render-png /tmp/iconz

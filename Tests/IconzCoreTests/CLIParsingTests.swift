@@ -86,7 +86,15 @@ import Testing
 
     @Test func parsesEventLine() {
         let event = CLIParsing.event(fromLine: #"{"_event":"focused-workspace-changed","prevWorkspace":"3","workspace":"1"}"#)
-        #expect(event != nil)
+        #expect(event == .focusedWorkspaceChanged)
+        #expect(CLIParsing.event(fromLine: #"{"_event":"focus-changed","windowId":42}"#) == .focusChanged)
+        #expect(CLIParsing.event(fromLine: #"{"_event":"focus-changed"}"#) == .focusChanged)
+        #expect(CLIParsing.event(fromLine: #"{"_event":"mode-changed","mode":"service"}"#) == .modeChanged("service"))
+        #expect(CLIParsing.event(fromLine: #"{"_event":"mode-changed"}"#) == .modeChanged(nil))
+        #expect(CLIParsing.event(fromLine: #"{"_event":"window-detected"}"#) == .windowDetected)
+        #expect(CLIParsing.event(fromLine: #"{"_event":"binding-triggered"}"#) == .bindingTriggered)
+        #expect(CLIParsing.event(fromLine: #"{"_event":"focused-monitor-changed"}"#) == .focusedMonitorChanged)
+        #expect(CLIParsing.event(fromLine: #"{"_event":"future"}"#) == .other("future"))
     }
 
     @Test func ignoresGarbageEventLine() {

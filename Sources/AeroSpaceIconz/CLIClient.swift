@@ -19,6 +19,11 @@ struct CLIClient: AeroSpaceClient {
     }
 
     func snapshot() async throws -> Snapshot {
+        do {
+            return try CLIParsing.batch(from: await run(CLIParsing.batchArguments))
+        } catch CLIError.exitStatus(2) {
+            // Older clients may not implement eval. Never retry a timeout.
+        }
         async let windows = run(CLIParsing.listWindowsArguments)
         async let workspaces = run(CLIParsing.listWorkspacesArguments)
         return Snapshot(

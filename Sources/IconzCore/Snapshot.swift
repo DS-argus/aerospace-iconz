@@ -86,7 +86,12 @@ public struct Snapshot: Equatable, Sendable {
     }
 }
 
-/// A line from `aerospace subscribe`. Carries nothing: any event triggers a full re-read.
-public struct AeroSpaceEvent: Equatable, Sendable {
-    public init() {}
+/// Subscription events use the string in `_event`. Unknown names trigger a full refresh.
+public enum AeroSpaceEvent: Equatable, Sendable {
+    case focusChanged, focusedWorkspaceChanged, focusedMonitorChanged
+    case windowDetected, bindingTriggered
+    case modeChanged(String?)
+    case other(String)
+
+    public init() { self = .other("") }
 }
