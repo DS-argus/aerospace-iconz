@@ -3,7 +3,7 @@
 The source of truth for what the app does and why. Update it in the same change when a
 decision changes.
 
-A native macOS menu bar status item that shows, for each AeroSpace workspace, the
+A left-aligned menu bar overlay that shows, for each AeroSpace workspace, the
 icons of the apps with windows on it. Click a workspace to switch to it.
 
 Target: macOS 15 Sequoia, SIP on, no private APIs, stock AeroSpace (Homebrew,
@@ -18,8 +18,8 @@ Hard requirements; everything below is how they're met.
 2. Runs on macOS 15 Sequoia with SIP enabled. No private APIs, no SIP changes.
 3. Works with stock AeroSpace (not a fork), installed via Homebrew.
 4. Light on CPU and battery while idle.
-5. A native status item in the existing menu bar (not a replacement bar), movable with
-   Cmd-drag and Ice. No Dock icon, no main window.
+5. Reserve the Apple menu and right-side status items. Hold Fn or Control + Option
+   to expose the active app menus. Keep the panel out of the key window chain.
 6. Each workspace is a pill holding the icons of the apps with windows on it; the
    focused workspace is highlighted; clicking a workspace switches to it.
 7. The AeroSpace CLI sits behind one seam, so the workspace/app model and its logic
@@ -27,7 +27,13 @@ Hard requirements; everything below is how they're met.
 
 ## Shape
 
-- One `NSStatusItem`, `LSUIElement` (no Dock icon, no windows).
+- One borderless, nonactivating `NSPanel` at status level on the primary display.
+  It covers the menu titles from x = 49 pt to the notch or center of the screen.
+  A 4 pt inset and a shared scale keep drawing and hit testing aligned. The
+  background is opaque Nord polar night (#2E3440) with dark appearance.
+- Check aggregate modifier flags every 80 ms. Hide the panel while Fn or
+  Control + Option is held, and when the system menu bar is hidden. A click
+  in the trailing space or a menu command exposes app menus for 8 seconds.
 - App: `AeroSpaceIconz.app`, bundle id `local.aerospace-iconz`, installed to `~/Applications`.
 - App icon (seen in Launchpad, Finder, Spotlight, Login Items; never in the Dock): the
   focused pill "2" with three app tiles (orange, blue, purple), floating on a navy-to-plum
@@ -35,8 +41,6 @@ Hard requirements; everything below is how they're met.
   (16 pt icons, 20 pt tall) at 9.5 px per pt on the 1024 grid, label at 1.45× v1's 11 pt;
   neighbouring pills would fall outside the squircle, so only the focused one shows. Chosen
   from a two-round prototype kept on branch `prototype/app-icon`.
-- Fixed `autosaveName` so the position survives restarts, Cmd-drag and Ice.
-  AeroSpace's own tray icon goes in Ice's "Always Hidden" section (manual step).
 
 ## Data source & events
 
@@ -121,10 +125,10 @@ Exact values live in `Config.swift`.
   1 pt stroke at 35 %. Others: no fill. Icons always full color. Placeholder: whole image at 40 %.
 - Mode badge: same size and corner radius as a pill, `systemOrange` fill, white label.
 - Rendered as one `NSImage` (drawing-handler based, so system colors resolve at draw time)
-  on the status item button, redrawn when the button's `effectiveAppearance` changes.
+  on the strip view, with dark appearance for legibility.
   `PillLayout` computes every position (pill, label, each icon, `+N`); the renderer only
   paints at those positions, and clicks are mapped to pills with the same layout (including
-  the image's centering in the button), so drawing and hit-testing can't drift apart.
+  the strip inset and scale), so drawing and hit-testing can't drift apart.
 - Icons from `NSRunningApplication` (by pid), else the installed app (by bundle id),
   cached by app key. An icon not available yet (app still launching) is drawn as the
   generic app icon and looked up again: redraw every 1 s, up to 5 times per state.
@@ -132,7 +136,7 @@ Exact values live in `Config.swift`.
 ## Interaction
 
 - Left-click pill → switch workspace. A click in the gap between pills goes to the nearer
-  one; past either end, to the end pill. The mode badge and the placeholder do nothing.
+  one; empty space beyond the pills reveals the menu. The mode badge and the placeholder do nothing.
 - Left-click an icon (the icon plus half the icon gap on each side) → focus that app's
   oldest window (lowest id) on that workspace. If one of that app's windows there is
   already focused, focus its next one instead, wrapping around. If the focused window can't
@@ -153,7 +157,7 @@ Exact values live in `Config.swift`.
     focus fails, it switches to the workspace instead, as an icon click does.
   - No windows (only the focused workspace can be empty): a disabled "No windows" row.
     Windows not read: a disabled "Couldn't read windows" row.
-  - Then a separator and the global items: Refresh, Launch at Login (`SMAppService.mainApp`),
+  - Then a separator and the global items: Show App Menu for 8 Seconds, Refresh, Launch at Login (`SMAppService.mainApp`),
     a separator, Quit.
   - Launch at Login is checked when enabled. When macOS needs the user to allow it, it shows
     mixed with "(Allow in System Settings…)" and opens Login Items. A failed toggle shows an alert.
@@ -212,17 +216,11 @@ Exact values live in `Config.swift`.
   the drawing without the menu bar. `AeroSpaceIconz --print-window-menu <workspace>` prints
   that workspace's window menu rows (checkmark, window id, label as shown) from the live
   AeroSpace and exits.
-- All tunables live in one `Config` struct (no TOML in v1).
+- Pill settings live in `Config`; panel geometry lives in `MenuStrip`.
 
-## aerospace.toml
+## AeroSpace integration
 
-The app needs nothing in `~/.config/aerospace/aerospace.toml`. Changes made alongside it
-(original backed up at `aerospace.toml.before-iconz`):
-
-- Dead `borders` / `sketchybar` hooks removed: `after-startup-command = []`, no
-  `exec-on-workspace-change`.
-- `on-focus-changed = 'move-mouse window-lazy-center'` removed at the user's request: on
-  workspaces holding only floating windows it threw the cursor to a screen corner.
+No changes to aerospace.toml are required. The following observations are from upstream.
 
 ## Verified during the build (AeroSpace 0.21.3-Beta)
 

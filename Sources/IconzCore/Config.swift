@@ -26,7 +26,6 @@ public struct Config: Sendable {
     /// App icons in the window menu, in points (the standard menu image size).
     public var windowMenuIconSize: Double
 
-    public var statusItemAutosaveName: String
     /// GUI apps don't inherit the shell PATH, so look in the usual Homebrew locations.
     public var aerospaceExecutableCandidates: [String]
     /// A CLI call taking longer is killed and counts as AeroSpace being unreachable.
@@ -61,7 +60,6 @@ public struct Config: Sendable {
         iconRetryLimit: 5,
         windowMenuTitleLength: 60,
         windowMenuIconSize: 16,
-        statusItemAutosaveName: "AeroSpaceIconz",
         aerospaceExecutableCandidates: ["/opt/homebrew/bin/aerospace", "/usr/local/bin/aerospace"],
         cliTimeout: .seconds(2)
     )

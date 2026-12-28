@@ -2,18 +2,17 @@ import AppKit
 import IconzCore
 import ServiceManagement
 
-/// Owns the status item: renders state, maps clicks to workspaces and app icons, shows the menu
+/// Owns the workspace panel: renders state, maps clicks to workspaces and app icons, shows the menu
 /// (with the clicked pill's windows on top).
 @MainActor
 final class StatusController: NSObject {
     private let config: Config
     private let icons = IconCache()
     private let renderer: PillRenderer
-    private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    private let panel = WorkspacePanel()
     private var state: BarState = .unavailable
     /// What's currently drawn; used to map clicks to what they act on.
     private var layout: PillLayout
-    private var appearanceObservation: NSKeyValueObservation?
     private var iconRetry: Task<Void, Never>?
     private var iconRetriesLeft = 0
     private var menuGate = MenuGate()
@@ -30,18 +29,8 @@ final class StatusController: NSObject {
         layout = renderer.layout(for: .unavailable)
         super.init()
 
-        statusItem.autosaveName = config.statusItemAutosaveName
-        statusItem.behavior = []
-        if let button = statusItem.button {
-            button.imagePosition = .imageOnly
-            button.target = self
-            button.action = #selector(clicked(_:))
-            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
-            button.setAccessibilityLabel("AeroSpace workspaces")
-            appearanceObservation = button.observe(\.effectiveAppearance) { [weak self] _, _ in
-                MainActor.assumeIsolated { self?.redraw() }
-            }
-        }
+        panel.stripView.onClick = { [weak self] x, secondary in self?.clicked(x, secondary: secondary) }
+        panel.stripView.onReveal = { [weak self] in self?.panel.revealMenu() }
         render(.unavailable)
     }
 
@@ -54,7 +43,7 @@ final class StatusController: NSObject {
     private func redraw() {
         layout = renderer.layout(for: state)
         let rendered = renderer.image(for: layout)
-        statusItem.button?.image = rendered.image
+        panel.stripView.image = rendered.image
 
         // A launching app can have a window before its icon; draw again once it may have one.
         iconRetry?.cancel()
@@ -66,12 +55,10 @@ final class StatusController: NSObject {
         }
     }
 
-    @objc private func clicked(_ sender: NSStatusBarButton) {
-        guard let event = NSApp.currentEvent else { return }
-        let x = sender.convert(event.locationInWindow, from: nil).x
-        let width = sender.bounds.width
+    private func clicked(_ x: CGFloat, secondary: Bool) {
+        let width = layout.totalWidth
         let pillLeft = layout.pillLeft(atButtonX: x, buttonWidth: width) ?? 0
-        if event.type == .rightMouseUp || event.modifierFlags.contains(.control) {
+        if secondary {
             openMenu(for: layout.workspace(atButtonX: x, buttonWidth: width), pillLeft: pillLeft)
             return
         }
@@ -107,12 +94,13 @@ final class StatusController: NSObject {
     /// Returns once the menu has closed. A window menu opens under its workspace's pill as
     /// drawn now (the read may have taken a refresh), else under the pill that was clicked.
     private func showMenu(windows: WindowMenu?, pillLeft clickedPillLeft: Double) {
-        guard let button = statusItem.button else { return }
+        guard let screen = panel.screen else { return }
         let menu = NSMenu()
         if let windows {
             addItems(for: windows, to: menu)
             menu.addItem(.separator())
         }
+        menu.addItem(withTitle: "Show App Menu for 8 Seconds", action: #selector(reveal), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Refresh", action: #selector(refresh), keyEquivalent: "").target = self
         let launchAtLogin = LaunchAtLoginItem(status: SMAppService.mainApp.status)
         let login = menu.addItem(withTitle: launchAtLogin.title, action: #selector(toggleLaunchAtLogin), keyEquivalent: "")
@@ -120,15 +108,10 @@ final class StatusController: NSObject {
         login.state = launchAtLogin.state
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit AeroSpaceIconz", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        let pillLeft = windows.flatMap { layout.pillLeft(of: $0.workspace, buttonWidth: button.bounds.width) }
+        let pillLeft = windows.flatMap { layout.pillLeft(of: $0.workspace, buttonWidth: layout.totalWidth) }
             ?? clickedPillLeft
-        guard let window = button.window, let screen = window.screen else {
-            menu.popUp(positioning: nil, at: NSPoint(x: pillLeft, y: button.bounds.height), in: button)
-            return
-        }
-        let buttonOnScreen = window.convertToScreen(button.convert(button.bounds, to: nil))
-        let origin = MenuOrigin(buttonMinX: buttonOnScreen.minX, pillLeft: pillLeft,
-                                barBottom: window.frame.minY, visibleTop: screen.visibleFrame.maxY)
+        let origin = MenuOrigin(buttonMinX: panel.frame.minX, pillLeft: panel.stripView.strip.panelX(pillLeft),
+                                barBottom: panel.frame.minY, visibleTop: screen.visibleFrame.maxY)
         menu.popUp(positioning: nil, at: NSPoint(x: origin.x, y: origin.y), in: nil)
     }
 
@@ -161,6 +144,7 @@ final class StatusController: NSObject {
         onChooseWindow?(window.id, window.workspace)
     }
 
+    @objc private func reveal() { panel.revealMenu() }
     @objc private func refresh() { onRefresh?() }
 
     @objc private func toggleLaunchAtLogin() {

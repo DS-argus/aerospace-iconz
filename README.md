@@ -1,20 +1,22 @@
-# AeroSpaceIconz
+# AeroSpaceIconz · Left menu bar
 
-A macOS menu bar item that shows each [AeroSpace](https://github.com/nikitabobko/AeroSpace)
-workspace as a pill of the app icons on it. Click a pill to switch to that workspace.
+A personal fork of [AeroSpaceIconz](https://github.com/ankondeadlarx/aerospace-iconz).
+The workspace strip sits beside  on the primary display. It covers the active
+app's menu titles and leaves the macOS status area on the right available.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/pills-dark.png">
-  <img alt="Workspaces 1 to 5 as pills of app icons, one app on each, with workspace 2 highlighted as focused" src="docs/pills-light.png">
-</picture>
+**Hold Fn (Globe) or Control + Option** to reveal the app menus. Release
+to restore workspaces. For mouse-only access, click the blank area after
+the last pill or right-click and choose **Show App Menu for 8 Seconds**.
+You can also quit the app from that menu to restore the native menu bar.
+
+The strip uses a nonactivating Nord panel and displays the icons of the apps
+in each workspace. Keep the macOS menu bar visible for normal desktop use.
 
 - **Updates instantly** when you switch workspaces, open or close apps, or move windows.
 - **One pill per workspace with windows**, plus the one you're on even when it's empty. The
   focused workspace is filled; one visible on another monitor is outlined.
 - **One icon per app**, in a stable order: up to 4 per pill, then `+N`. If the bar gets
   wider than 500 pt, other pills drop to fewer icons first.
-- **A native status item**: no Dock icon, no window, and it sits in your existing menu bar,
-  so you can Cmd-drag it or manage it with [Ice](https://github.com/jordanbaird/Ice).
 - **Light when idle**: it listens to `aerospace subscribe` and polls only every 3 s as a
   safety net, and not at all while the screen is locked or asleep.
 - **Stock AeroSpace, public APIs only**: it uses just the `aerospace` CLI, needs no changes
@@ -30,7 +32,7 @@ workspace as a pill of the app icons on it. Click a pill to switch to that works
 ## Install
 
 ```bash
-git clone https://github.com/ankondeadlarx/aerospace-iconz.git
+git clone https://github.com/DS-argus/aerospace-iconz.git
 cd aerospace-iconz
 make install
 ```
@@ -55,8 +57,8 @@ AeroSpace has its own menu bar icon. If you want only this one, hide AeroSpace's
 
 ## Configure
 
-Every tunable lives in [`Sources/IconzCore/Config.swift`](Sources/IconzCore/Config.swift):
-sizes, icon cap, maximum width, timings and colors. Edit it, then run `make install`.
+Adjust pill metrics in [`Sources/IconzCore/Config.swift`](Sources/IconzCore/Config.swift):
+sizes, icon cap, maximum width, timings and colors. See [MenuStrip.swift](Sources/IconzCore/MenuStrip.swift) for placement and [WorkspacePanel.swift](Sources/AeroSpaceIconz/WorkspacePanel.swift) for the panel and reveal keys. Edit it, then run `make install`.
 
 ## Uninstall
 
