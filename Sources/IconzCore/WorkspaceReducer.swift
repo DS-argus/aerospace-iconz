@@ -4,6 +4,7 @@ public struct AppRef: Hashable, Sendable {
     public var bundleId: String?
     public var pid: Int32
     /// A window-specific click target when the app has a separate icon per window.
+    public var isFocused = false
     public var windowId: WindowId?
 
     public init(key: AppKey, bundleId: String?, pid: Int32, windowId: WindowId? = nil) {
@@ -65,6 +66,10 @@ public struct WorkspaceReducer {
             for key in keys {
                 for window in byApp[key] ?? [] {
                     var icon = window.app
+                    if workspace.isFocused, let id = snapshot.focusedWindow {
+                        icon.isFocused = preferences.deduplicate
+                            ? byApp[key]?.contains { $0.id == id } == true : window.id == id
+                    }
                     if !preferences.deduplicate { icon.windowId = window.id }
                     icons.append(icon)
                     if preferences.deduplicate { break }
