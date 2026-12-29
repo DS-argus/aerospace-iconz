@@ -16,6 +16,7 @@ final class SettingsStore: ObservableObject {
     @Published var workspaceNames: [String] = []
     @Published var preview: NSImage?
     @Published var connected = false
+    @Published var gapProblem: String?
     @Published var value = Preferences() {
         didSet {
             guard oldValue != value else { return }

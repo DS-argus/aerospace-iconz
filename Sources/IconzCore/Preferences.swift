@@ -43,6 +43,7 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var clickIcons = true
     public var offset = 49
     public var display = "primary"
+    public var reserveSpace = true
     public var pollSeconds = 3
     public var timeoutMS = 2000
     public init() {}

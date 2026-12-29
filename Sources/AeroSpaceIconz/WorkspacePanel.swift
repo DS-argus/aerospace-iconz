@@ -251,11 +251,12 @@ final class WorkspacePanel: NSPanel {
                 displayIfNeeded()
             }
         }
+        let primaryHeight = NSScreen.screens.first.map { $0.frame.maxY - $0.visibleFrame.maxY } ?? 0
         let layout = DisplayPlacement(
             primary: primary, separateSpaces: NSScreen.screensHaveSeparateSpaces,
             reserved: screen.frame.maxY - screen.visibleFrame.maxY, displayWidth: screen.frame.width,
             notchLeftWidth: screen.auxiliaryTopLeftArea.map { Double($0.width) },
-            offset: Double(preferences.offset)
+            offset: Double(preferences.offset), primaryHeight: primaryHeight
         )
         placement = layout
         let height = max(1, layout.height)
