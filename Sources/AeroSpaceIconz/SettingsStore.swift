@@ -12,6 +12,7 @@ final class SettingsStore: ObservableObject {
     }()
 
     let url: URL
+    let diagnostics = Diagnostics()
     @Published var problem: String?
     @Published var workspaceNames: [String] = []
     @Published var preview: NSImage?

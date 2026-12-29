@@ -18,6 +18,9 @@ struct CLIClient: AeroSpaceClient {
         executable = URL(fileURLWithPath: path)
     }
 
+    func versions() async throws -> AeroVersions {
+        AeroVersions(String(decoding: try await run(["--version"]), as: UTF8.self))
+    }
     func snapshot() async throws -> Snapshot {
         do {
             return try CLIParsing.batch(from: await run(CLIParsing.batchArguments))

@@ -272,6 +272,33 @@ private func eventually(
 }
 
 @MainActor @Suite struct RefreshCoordinatorTests {
+    @Test func diagnosticsMeasureUnchangedReadsAndFailures() async {
+        let client = FakeClient()
+        let clock = FakeClock()
+        client.clock = clock
+        let (coordinator, _) = makeCoordinator(client, clock: clock)
+        var samples: [Duration?] = []
+        coordinator.onSnapshot = { samples.append($0) }
+        await coordinator.refresh()
+        await coordinator.refresh()
+        client.failure = Unreachable()
+        await coordinator.refresh()
+        #expect(samples == [.milliseconds(20), .milliseconds(20), nil])
+    }
+
+    @Test func diagnosticsDistinguishSubscriptionFromPolling() async {
+        let client = FakeClient()
+        let (coordinator, _) = makeCoordinator(client, clock: ManualClock())
+        var states: [SubscriptionState] = []
+        coordinator.onSubscription = { states.append($0) }
+        coordinator.start()
+        defer { coordinator.stop() }
+        await eventually { client.subscriptionCount == 1 }
+        client.emit()
+        client.endSubscription()
+        await eventually { states.last == .reconnecting }
+        #expect(states == [.connecting, .active, .reconnecting])
+    }
     @Test func preferencesUpdateCachedGroupsAndReportEveryNameOnlyOnChange() async {
         let client = FakeClient()
         client.current.workspaces.append(WorkspaceInfo(name: "B", isFocused: false, isVisible: false))

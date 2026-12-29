@@ -148,6 +148,20 @@ defaults are in Preferences.swift and operational defaults in Config.swift.
 Primary display, 49 pt offset, 600 pt content budget, 18 pt icons and 24 pt
 pills are the initial values. Use the Appearance and Themes pages to change them.
 
+## Diagnostics
+
+Advanced observes existing reads, including unchanged snapshots. Time `snapshot()`
+with the monotonic clock, not the parallel mode read. Keep the local timestamp and
+latency of the last success on failure. Report subscription separately: connecting
+until the first event, active until EOF, reconnecting during backoff. Ignore callbacks
+from replaced clients. Only opening the diagnostics view requests `--version`.
+
+The clipboard receives exactly the displayed report. Whitelist version tokens,
+connection and subscription states, last successful snapshot time and duration,
+Spaces mode, numbered display top insets and the last Iconz spacing transaction.
+Insets come from AppKit, not the AeroSpace base gap. Never include raw CLI output,
+paths, errors, display identifiers, workspace names or window titles.
+
 ## Workspace styles
 
 Pill preserves the existing geometry. Underline and Minimal mark focus with

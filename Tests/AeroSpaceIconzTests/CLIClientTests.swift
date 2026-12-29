@@ -20,6 +20,9 @@ private func fakeAerospace(
     let script = """
     #!/bin/sh
     case "$*" in
+      '--version')
+        echo 'aerospace CLI client version: 0.23.0-Beta /Users/private'
+        echo 'AeroSpace.app server version: 0.23.0/Users/private Secret' ;;
       'list-workspaces --all --json --format %{workspace} %{workspace-is-focused} %{workspace-is-visible}')
         echo '[{"workspace":"1","workspace-is-focused":true,"workspace-is-visible":true}]' ;;
       'list-windows --all --json --format %{window-id} %{app-bundle-id} %{app-name} %{app-pid} %{workspace}')
@@ -68,6 +71,12 @@ private func makeClient(_ path: String, timeout: Duration = .seconds(5)) -> CLIC
 
 // Serialized: `Subscriptions` is process-wide, so counts would mix across parallel tests.
 @Suite(.serialized) struct CLIClientTests {
+    @Test func diagnosticsAcceptOnlyVersionNumbers() async throws {
+        let client = makeClient(try fakeAerospace())
+        let versions = try await client.versions()
+        #expect(versions.client == "0.23.0-Beta")
+        #expect(versions.server == nil)
+    }
     @Test func snapshotParsesBothListCommands() async throws {
         let client = makeClient(try fakeAerospace())
         let snapshot = try await client.snapshot()

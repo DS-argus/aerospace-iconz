@@ -14,6 +14,7 @@ final class GapReservation {
         self.reconcile = reconcile
     }
     private var closing = false
+    var onRequest: ((Int) -> Void)?
     var onStatus: ((String?) -> Void)?
 
     func sync(_ prefs: Preferences, force: Bool = false) {
@@ -34,6 +35,7 @@ final class GapReservation {
 
     private func enqueue(_ amount: Int) {
         desired = amount
+        onRequest?(amount)
         pending = amount
         guard worker == nil else { return }
         worker = Task {
@@ -43,10 +45,10 @@ final class GapReservation {
                 do {
                     try await reconcile(next)
                     applied = next
-                    onStatus?(nil)
+                    if pending == nil { onStatus?(nil) }
                 } catch {
                     applied = nil
-                    onStatus?("AeroSpace gap: " + error.localizedDescription)
+                    if pending == nil { onStatus?("AeroSpace gap: " + error.localizedDescription) }
                 }
             }
         }
