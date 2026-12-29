@@ -27,7 +27,12 @@ Hard requirements; everything below is how they're met.
 
 ## Shape
 
-- One nonactivating borderless panel per selected display with a menu bar.
+- One nonactivating borderless panel per selected display. With shared Spaces,
+  a secondary screen uses a standalone 30 pt strip starting at the display
+  origin, constrained by the camera housing if present. Native menu overlays
+  still respect menu visibility. Recompute roles and frames on screen changes,
+  using AppKit screen order for primary selection and global screen origins
+  for placement. Panels share the image, subscription, and modifier sampler.
   The default is the primary display. Specific displays use UUIDs with a primary fallback.
   It covers the menu titles from x = 49 pt to the notch or center of the screen.
   A 4 pt inset and a shared scale keep drawing and hit testing aligned. The

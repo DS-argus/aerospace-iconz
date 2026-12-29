@@ -48,3 +48,42 @@ import IconzCore
         #expect(strip.panelX(100) == 79)
     }
 }
+
+@Suite struct DisplayPlacementTests {
+    @Test func portraitDisplayWithNoMenuUsesTopOfItsOwnFrame() {
+        let layout = DisplayPlacement(primary: false, separateSpaces: false, reserved: 0,
+            displayWidth: 1080, notchLeftWidth: nil, offset: 39)
+        #expect(layout.standalone)
+        #expect(layout.height == 30)
+        #expect(layout.offset == 0)
+        #expect(layout.availableWidth == 1080)
+        #expect(layout.canShow(menuVisible: false))
+    }
+
+    @Test func primaryOrSeparateDisplayKeepsNativeMenuSpace() {
+        for primary in [true, false] {
+            let layout = DisplayPlacement(primary: primary, separateSpaces: !primary, reserved: 30,
+                displayWidth: 1080, notchLeftWidth: nil, offset: 39)
+            #expect(!layout.standalone)
+            #expect(layout.offset == 39)
+            #expect(layout.availableWidth == 540)
+            #expect(layout.canShow(menuVisible: true))
+            #expect(!layout.canShow(menuVisible: false))
+        }
+    }
+
+    @Test func hiddenNativeMenuDoesNotCreateAnOverlayOnTopOfWindows() {
+        let layout = DisplayPlacement(primary: false, separateSpaces: true, reserved: 0,
+            displayWidth: 1080, notchLeftWidth: nil, offset: 39)
+        #expect(!layout.canShow(menuVisible: false))
+        #expect(!layout.canShow(menuVisible: true))
+    }
+
+    @Test func standaloneStripDoesNotCrossCameraHousing() {
+        let layout = DisplayPlacement(primary: false, separateSpaces: false, reserved: 32,
+            displayWidth: 1728, notchLeftWidth: 771, offset: 39)
+        #expect(layout.standalone)
+        #expect(layout.availableWidth == 771)
+        #expect(layout.height == 32)
+    }
+}
