@@ -168,3 +168,16 @@ private final class Countdown: Sendable {
         if isLast { action() }
     }
 }
+
+extension CLIClient {
+    func activeConfig() async throws -> URL {
+        let result = try await run(["config", "--config-path"])
+        let path = String(decoding: result, as: UTF8.self).trimmingCharacters(in: .newlines)
+        guard path.hasPrefix("/") else { throw CocoaError(.fileReadInvalidFileName) }
+        return URL(fileURLWithPath: path).resolvingSymlinksInPath()
+    }
+
+    func reloadConfig(dryRun: Bool) async throws {
+        _ = try await run(["reload-config", "--no-gui"] + (dryRun ? ["--dry-run"] : []))
+    }
+}

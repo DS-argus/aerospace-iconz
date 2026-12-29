@@ -28,7 +28,7 @@ Hard requirements; everything below is how they're met.
 ## Shape
 
 - One nonactivating borderless panel per selected display. With shared Spaces,
-  a secondary screen uses a standalone 30 pt strip starting at the display
+  a secondary screen uses a standalone strip starting at the display
   origin, constrained by the camera housing if present. Native menu overlays
   still respect menu visibility. Recompute roles and frames on screen changes,
   using AppKit screen order for primary selection and global screen origins
@@ -265,7 +265,17 @@ the installed path is eligible for termination. Retry transient launch failures.
 
 ## AeroSpace integration
 
-No changes to aerospace.toml are required. The following observations are from upstream.
+All displays with shared Spaces reserves the difference between the main
+menu height (30 pt fallback) and the least top inset on a secondary screen.
+The rule targets the main display by role rather than by physical position.
+With separate Spaces, a single display, another target or a disabled bar,
+restore the base gap. Do the same before normal termination. Avoid reloads
+on transient presentation changes, focus events and repeated requests.
+
+GapReservation serializes writes to the active user configuration. The marker
+allows TopGap to reverse its own edit exactly after a restart. Refuse custom
+rules, validate using reload-config --dry-run and roll back failed changes
+unless another writer has intervened. The following observations are from upstream.
 
 ## Verified during the build (AeroSpace 0.21.3-Beta)
 

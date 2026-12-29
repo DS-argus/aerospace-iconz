@@ -459,6 +459,12 @@ struct SettingsPages: View {
                     _ in screens = NSScreen.screens
                 }
                 line
+                flag("Reserve space in AeroSpace", \.reserveSpace,
+                     "With All displays and shared Spaces, adjust the top gap on secondary displays automatically.")
+                if let problem = store.gapProblem {
+                    Text(problem).font(.callout).foregroundStyle(.orange).padding(12)
+                }
+                line
                 row("Full Screen Behavior", "Double-tap \(store.value.toggleKey) to switch temporarily.") {
                     Picker("Full Screen Behavior", selection: $store.value.hideInFullScreen) {
                         Text("Show Iconz").tag(false)
@@ -471,7 +477,7 @@ struct SettingsPages: View {
                 line
                 number("Preferred content width", \.maxWidth, 100...2000, "pt", step: 10)
             }
-            Text("With shared Spaces, secondary displays get a separate 30 pt strip. Reserve space for it in AeroSpace. The left offset applies only beside the Apple menu. A disconnected display falls back to the primary display.")
+            Text("The standalone strip follows the main menu bar height. Automatic spacing manages a numeric gaps.outer.top setting. The left offset applies only beside the Apple menu. A disconnected display falls back to the primary display.")
                 .font(.callout).foregroundStyle(.secondary).padding(.horizontal, 10)
         }
     }

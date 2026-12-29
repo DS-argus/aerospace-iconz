@@ -38,15 +38,27 @@ public struct MenuStrip: Sendable {
 /// Distinguish that from a menu bar temporarily hidden by macOS.
 public struct DisplayPlacement: Sendable {
     public static let standaloneHeight = 30.0
+
+    public static func barHeight(_ primaryHeight: Double) -> Double {
+        (20...50).contains(primaryHeight) ? primaryHeight.rounded(.up) : standaloneHeight
+    }
+
+    public static func reservation(display: String, enabled: Bool, separateSpaces: Bool,
+                                   reserved: [Double]) -> Int {
+        guard enabled, display == "all", !separateSpaces, reserved.count > 1,
+              let primary = reserved.first, let secondary = reserved.dropFirst().min() else { return 0 }
+        return max(0, Int((barHeight(primary) - secondary).rounded(.up)))
+    }
+
     public let standalone: Bool
     public let height: Double
     public let offset: Double
     public let availableWidth: Double
 
     public init(primary: Bool, separateSpaces: Bool, reserved: Double, displayWidth: Double,
-                notchLeftWidth: Double?, offset: Double) {
+                notchLeftWidth: Double?, offset: Double, primaryHeight: Double = 30) {
         standalone = !primary && !separateSpaces
-        height = standalone ? max(Self.standaloneHeight, reserved) : max(0, reserved)
+        height = standalone ? max(Self.barHeight(primaryHeight), reserved) : max(0, reserved)
         self.offset = standalone ? 0 : offset
         availableWidth = notchLeftWidth ?? (standalone ? displayWidth : displayWidth / 2)
     }

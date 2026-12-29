@@ -4,6 +4,8 @@ import IconzCore
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let store = SettingsStore()
+    private let gaps = GapReservation()
+    private var closing = false
     private lazy var settings = SettingsWindow(store: store)
     private var generation = 0
     private var pendingRestart: Task<Void, Never>?
@@ -14,15 +16,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         installMenus()
+        gaps.onStatus = { [weak self] in self?.store.gapProblem = $0 }
+        NotificationCenter.default.addObserver(self, selector: #selector(updateGaps),
+            name: NSApplication.didChangeScreenParametersNotification, object: nil)
         status = StatusController(config: store.value.config)
         status.onSettings = { [weak self] in self?.settings.show() }
         status.onPreview = { [weak self] image, connected in
             self?.store.preview = image
-            self?.store.connected = connected
+            if let self, self.store.connected != connected {
+                self.store.connected = connected
+                if connected { self.gaps.sync(self.store.value, force: true) }
+            }
         }
         store.changed = { [weak self] old, next in
             guard let self else { return }
             status.apply(next)
+            if store.connected { gaps.sync(next) }
             coordinator.apply(next)
             if old.pollSeconds != next.pollSeconds || old.timeoutMS != next.timeoutMS {
                 pendingRestart?.cancel()
@@ -98,6 +107,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return false
     }
 
+    @objc private func updateGaps() {
+        if store.connected { gaps.sync(store.value) }
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard !closing else { return .terminateLater }
+        closing = true
+        Task {
+            await gaps.releaseBeforeQuit()
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         pendingRestart?.cancel()
         store.flush()
@@ -109,7 +132,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func handleSIGTERM() {
         signal(SIGTERM, SIG_IGN)
         let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
-        source.setEventHandler { NSApp.terminate(nil) }
+        source.setEventHandler {
+            // terminateLater enters a modal run loop. Leave the dispatch callback
+            // before asking AppKit to quit so our main-actor cleanup can run.
+            RunLoop.main.perform(inModes: [.common]) {
+                MainActor.assumeIsolated { NSApp.terminate(nil) }
+            }
+        }
         source.resume()
         sigterm = source
     }

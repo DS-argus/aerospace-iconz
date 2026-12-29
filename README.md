@@ -19,8 +19,8 @@ The active workspace uses Nord colors by default. Keep the macOS menu bar visibl
   wider than 600 pt, other pills drop to fewer icons first.
 - **Light when idle**: it listens to `aerospace subscribe` and polls only every 3 s as a
   safety net, and not at all while the screen is locked or asleep.
-- **Stock AeroSpace, public APIs only**: it uses just the `aerospace` CLI, needs no changes
-  to `aerospace.toml`, and works with SIP on.
+- **Stock AeroSpace, public APIs only**: it uses the `aerospace` CLI and works with SIP on.
+  Automatic spacing for standalone strips can adjust the AeroSpace top gap.
 
 ## Requirements
 
@@ -88,21 +88,31 @@ remain intact. Login registration is managed by macOS.
 
 ### Secondary displays
 
-Choose **Displays → Show workspace bar on → All displays**. Screens with a
-macOS menu bar use the usual Apple menu offset. With shared Spaces, Iconz
-adds its own 30 pt strip along the top of each secondary screen. It shares
-the same workspace list and subscription. The native app menu stays on
-the primary display.
+Choose **Displays → Show workspace bar on → All displays**. With shared Spaces,
+Iconz draws a separate strip on secondary screens. Its height follows the main
+menu bar (30 pt fallback). Both screens share one AeroSpace subscription.
 
-If AeroSpace uses a 5 pt outer gap and the secondary displays have no menu
-bar, reserve 30 more points on those displays in `aerospace.toml`.
+**Reserve space in AeroSpace** is enabled by default. On shared Spaces with
+All displays selected, Iconz finds the active AeroSpace configuration and
+adjusts a top-level numeric `gaps.outer.top` assignment. For example, with
+5 pt padding and a 30 pt bar it produces the following rule.
 
 ```toml
-gaps.outer.top = [{ monitor.main = 5 }, 35]
+gaps.outer.top = [{ monitor.main = 5 }, 35] # Iconz top-gap base=5 reserve=30
 ```
 
-If you enable separate Spaces later, return to `gaps.outer.top = 5` to
-avoid extra padding. Iconz never rewrites the window manager configuration.
+The marker lets Iconz restore the original value after switching back to
+Primary, disabling the strip or automatic spacing, disconnecting secondary
+screens, or quitting normally. With separate Spaces the system reserves
+the menu area. Temporary menu toggles do not retile your windows.
+
+The first backup is in
+`~/Library/Application Support/AeroSpaceIconz/Backups/AeroSpace-before-gap.toml`.
+Iconz checks the configuration before reloading it. The change is visible
+in Git while active. A reload also applies any other pending AeroSpace edits.
+Custom arrays, manually changed markers and unsupported TOML layouts are
+left untouched. Check Displays for a warning if spacing cannot be applied.
+Floating windows are outside AeroSpace's tiling gap rules.
 
 ### Layout and full screen
 
