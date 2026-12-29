@@ -124,10 +124,7 @@ final class PanelManager: NSObject {
         let screens = NSScreen.screens
         let ids = screens.map(\.iconzDisplayID)
         let selected = MenuStrip.displayIndices(for: preferences.display, in: ids)
-        // A display without a menu bar may have a regular app window at its top edge.
-        let targets = selected.map { screens[$0] }.filter { screen in
-            preferences.enabled && screen.frame.maxY > screen.visibleFrame.maxY
-        }
+        let targets = preferences.enabled ? selected : []
         while panels.count > targets.count { panels.removeLast().close() }
         while panels.count < targets.count {
             let panel = WorkspacePanel()
@@ -142,10 +139,11 @@ final class PanelManager: NSObject {
             panel.stripView.image = image
             panels.append(panel)
         }
-        for (screen, panel) in zip(targets, panels) {
+        for (index, panel) in zip(targets, panels) {
+            let screen = screens[index]
             let id = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
             let full = id.map(fullscreenDisplays.contains) ?? false
-            panel.place(on: screen, preferences: preferences, fullScreen: full)
+            panel.place(on: screen, preferences: preferences, fullScreen: full, primary: index == 0)
         }
         if panels.isEmpty {
             timer?.invalidate()
@@ -190,12 +188,12 @@ final class PanelManager: NSObject {
     }
 
     private func updateVisibility() {
-        let show = preferences.enabled &&
-            (image?.size.width ?? 0) > 1 && NSMenu.menuBarVisible()
+        let show = preferences.enabled && (image?.size.width ?? 0) > 1
+        let menuVisible = NSMenu.menuBarVisible()
         for panel in panels {
             let selected = panel.fullScreen
                 ? fullScreenMenu.showsIconz(hideByDefault: preferences.hideInFullScreen) : normalVisible
-            let visible = show && selected
+            let visible = show && selected && panel.placement?.canShow(menuVisible: menuVisible) == true
             guard panel.isVisible != visible else { continue }
             if visible { panel.orderFrontRegardless() } else { onHide?(); panel.orderOut(nil) }
         }
@@ -207,6 +205,7 @@ final class WorkspacePanel: NSPanel {
     let stripView = StripView()
     private let surface = NSVisualEffectView()
     private(set) var fullScreen = false
+    private(set) var placement: DisplayPlacement?
 
     init() {
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
@@ -237,7 +236,7 @@ final class WorkspacePanel: NSPanel {
     override var canBecomeMain: Bool { false }
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 
-    func place(on screen: NSScreen, preferences: Preferences, fullScreen: Bool) {
+    func place(on screen: NSScreen, preferences: Preferences, fullScreen: Bool, primary: Bool = true) {
         if self.fullScreen != fullScreen {
             self.fullScreen = fullScreen
             NSAnimationContext.runAnimationGroup { context in
@@ -252,10 +251,16 @@ final class WorkspacePanel: NSPanel {
                 displayIfNeeded()
             }
         }
-        let height = max(screen.safeAreaInsets.top, NSStatusBar.system.thickness,
-                         screen.frame.maxY - screen.visibleFrame.maxY)
-        stripView.availableWidth = screen.auxiliaryTopLeftArea?.width ?? (screen.frame.width / 2)
-        stripView.offset = CGFloat(preferences.offset)
+        let layout = DisplayPlacement(
+            primary: primary, separateSpaces: NSScreen.screensHaveSeparateSpaces,
+            reserved: screen.frame.maxY - screen.visibleFrame.maxY, displayWidth: screen.frame.width,
+            notchLeftWidth: screen.auxiliaryTopLeftArea.map { Double($0.width) },
+            offset: Double(preferences.offset)
+        )
+        placement = layout
+        let height = max(1, layout.height)
+        stripView.availableWidth = layout.availableWidth
+        stripView.offset = layout.offset
         let strip = stripView.strip
         setFrame(NSRect(x: screen.frame.minX + strip.origin, y: screen.frame.maxY - height,
                         width: strip.width, height: height), display: true)

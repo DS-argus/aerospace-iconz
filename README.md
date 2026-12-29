@@ -86,6 +86,24 @@ and **⌘[** or **⌘]** to move through previously visited pages.
 These settings only change Iconz. Workspace names in AeroSpace and key bindings
 remain intact. Login registration is managed by macOS.
 
+### Secondary displays
+
+Choose **Displays → Show workspace bar on → All displays**. Screens with a
+macOS menu bar use the usual Apple menu offset. With shared Spaces, Iconz
+adds its own 30 pt strip along the top of each secondary screen. It shares
+the same workspace list and subscription. The native app menu stays on
+the primary display.
+
+If AeroSpace uses a 5 pt outer gap and the secondary displays have no menu
+bar, reserve 30 more points on those displays in `aerospace.toml`.
+
+```toml
+gaps.outer.top = [{ monitor.main = 5 }, 35]
+```
+
+If you enable separate Spaces later, return to `gaps.outer.top = 5` to
+avoid extra padding. Iconz never rewrites the window manager configuration.
+
 ### Layout and full screen
 
 Select Pill, Underline, Minimal, Segmented, Icon Only or Compact in Appearance.

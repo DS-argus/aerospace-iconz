@@ -471,7 +471,7 @@ struct SettingsPages: View {
                 line
                 number("Preferred content width", \.maxWidth, 100...2000, "pt", step: 10)
             }
-            Text("The bar fits to the left of the camera housing and only appears on screens with a visible menu bar. A disconnected display falls back to the primary display.")
+            Text("With shared Spaces, secondary displays get a separate 30 pt strip. Reserve space for it in AeroSpace. The left offset applies only beside the Apple menu. A disconnected display falls back to the primary display.")
                 .font(.callout).foregroundStyle(.secondary).padding(.horizontal, 10)
         }
     }

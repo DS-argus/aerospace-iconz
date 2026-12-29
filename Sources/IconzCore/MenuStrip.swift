@@ -33,3 +33,25 @@ public struct MenuStrip: Sendable {
         return (0..<imageWidth).contains(position) ? position : nil
     }
 }
+
+/// In a shared Space only the primary display has a native menu bar.
+/// Distinguish that from a menu bar temporarily hidden by macOS.
+public struct DisplayPlacement: Sendable {
+    public static let standaloneHeight = 30.0
+    public let standalone: Bool
+    public let height: Double
+    public let offset: Double
+    public let availableWidth: Double
+
+    public init(primary: Bool, separateSpaces: Bool, reserved: Double, displayWidth: Double,
+                notchLeftWidth: Double?, offset: Double) {
+        standalone = !primary && !separateSpaces
+        height = standalone ? max(Self.standaloneHeight, reserved) : max(0, reserved)
+        self.offset = standalone ? 0 : offset
+        availableWidth = notchLeftWidth ?? (standalone ? displayWidth : displayWidth / 2)
+    }
+
+    public func canShow(menuVisible: Bool) -> Bool {
+        standalone || (height > 0 && menuVisible)
+    }
+}
