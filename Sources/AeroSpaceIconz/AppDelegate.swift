@@ -16,7 +16,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         installMenus()
-        gaps.onStatus = { [weak self] in self?.store.gapProblem = $0 }
+        gaps.onRequest = { [weak self] amount in self?.store.diagnostics.gap = .pending(amount) }
+        gaps.onStatus = { [weak self] problem in
+            guard let self else { return }
+            store.gapProblem = problem
+            store.diagnostics.gap = gaps.applied.map(Diagnostics.Gap.confirmed) ?? .failed
+        }
         NotificationCenter.default.addObserver(self, selector: #selector(updateGaps),
             name: NSApplication.didChangeScreenParametersNotification, object: nil)
         status = StatusController(config: store.value.config)
@@ -91,6 +96,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             maxTitleLength: config.windowMenuTitleLength) { [weak self, generation] state in
             guard let self, generation == self.generation else { return }
             status.render(state)
+        }
+        store.diagnostics.client = client
+        coordinator.onSnapshot = { [weak self, generation] latency in
+            guard let self, generation == self.generation else { return }
+            store.diagnostics.record(latency)
+        }
+        coordinator.onSubscription = { [weak self, generation] state in
+            guard let self, generation == self.generation else { return }
+            store.diagnostics.subscription = state
         }
         coordinator.onWorkspaces = { [weak self, generation] names in
             guard let self, generation == self.generation else { return }

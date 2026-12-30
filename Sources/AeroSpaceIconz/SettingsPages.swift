@@ -505,6 +505,9 @@ struct SettingsPages: View {
                 line
                 number("CLI timeout", \.timeoutMS, 250...10000, "ms", step: 250)
             }.disabled(store.problem != nil)
+            section("Diagnostics") {
+                DiagnosticsReport(model: store.diagnostics)
+            }
             section("Reset") {
                 row("Restore defaults", "Resets all Iconz preferences except login items.") {
                     Button("Reset…") { confirmingReset = true }.disabled(store.problem != nil)
@@ -545,6 +548,61 @@ struct SettingsPages: View {
                 Link("Original project · MIT License", destination: URL(string: "https://github.com/ankondeadlarx/aerospace-iconz")!)
                 Button("Quit AeroSpaceIconz") { NSApp.terminate(nil) }.padding(.top, 12)
             }.padding(28)
+        }
+    }
+}
+
+private struct DiagnosticsReport: View {
+    @ObservedObject var model: Diagnostics
+    @State private var screens = NSScreen.screens
+    @State private var copyFeedback: String?
+    @State private var copySucceeded = false
+
+    private var report: String {
+        model.report(
+            insets: screens.map { Double($0.frame.maxY - $0.visibleFrame.maxY) },
+            separateSpaces: NSScreen.screensHaveSeparateSpaces
+        )
+    }
+
+    var body: some View {
+        let text = report
+        return VStack(alignment: .leading, spacing: 0) {
+            Text(text)
+                .font(.system(size: 11, design: .monospaced))
+                .lineSpacing(3)
+                .foregroundStyle(.secondary)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(12)
+            HStack(spacing: 10) {
+                Button("Copy Diagnostics") { copyReport(text) }
+                if let copyFeedback {
+                    Text(copyFeedback)
+                        .font(.callout)
+                        .foregroundStyle(copySucceeded ? .green : .orange)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12)
+            .padding(.bottom, 10)
+        }
+        .task { await model.loadVersions() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
+            screens = NSScreen.screens
+        }
+    }
+
+    private func copyReport(_ text: String) {
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        if pasteboard.setString(text, forType: .string) {
+            copySucceeded = true
+            copyFeedback = "Diagnostics copied."
+        } else {
+            copySucceeded = false
+            copyFeedback = "Couldn't copy diagnostics."
         }
     }
 }

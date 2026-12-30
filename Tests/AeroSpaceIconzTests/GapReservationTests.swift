@@ -6,6 +6,18 @@ import Testing
 @MainActor @Suite struct GapReservationTests {
     private let original = "gaps.outer.top =        5 # original\n"
 
+    @Test func diagnosticsOnlyConfirmLatestRequest() async {
+        var next: (() -> Void)?
+        let gaps = GapReservation { amount in
+            if amount == 30 { next?() }
+        }
+        next = { [weak gaps] in gaps?.request(0) }
+        var confirmed: [Int?] = []
+        gaps.onStatus = { [weak gaps] _ in confirmed.append(gaps?.applied) }
+        gaps.request(30)
+        await gaps.worker?.value
+        #expect(confirmed == [0])
+    }
     @Test(arguments: [false, true]) func failedRestoreIsRetried(onQuit: Bool) async {
         var attempts: [Int] = []
         let gaps = GapReservation { amount in

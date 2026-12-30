@@ -4,6 +4,9 @@ public enum PauseReason: Hashable, Sendable {
     case displaysAsleep, screenLocked
 }
 
+public enum SubscriptionState: String, Sendable {
+    case connecting, active, reconnecting
+}
 public enum BarState: Equatable, Sendable {
     case unavailable
     /// `mode` is the binding mode, `nil` when unknown.
@@ -37,6 +40,9 @@ public final class RefreshCoordinator {
     private var knownNames: [String]?
     /// All workspace IDs as supplied by AeroSpace, including hidden and empty ones.
     public var onWorkspaces: (([String]) -> Void)?
+    /// Every completed snapshot, even if the derived bar is unchanged. Nil denotes a failure.
+    public var onSnapshot: ((Duration?) -> Void)?
+    public var onSubscription: ((SubscriptionState) -> Void)?
     private var mode: String?
     private var modeRevision = 0
     private var modeTask: Task<Void, Never>?
@@ -283,7 +289,9 @@ public final class RefreshCoordinator {
             modeIsStale = false
             do {
                 async let modeRead = readsMode ? readMode() : nil
+                let started = clock.now()
                 let snapshot = try await client.snapshot()
+                onSnapshot?(clock.now() - started)
                 let result = await modeRead
                 // An event can arrive while either CLI call is suspended.
                 switch revision == modeRevision ? result : nil {
@@ -307,6 +315,7 @@ public final class RefreshCoordinator {
                 if readsMode { modeIsStale = true }
                 continue
             } catch {
+                onSnapshot?(nil)
                 modeIsStale = true
                 guard !refreshPending else { continue }
                 snapshot = nil
@@ -322,12 +331,19 @@ public final class RefreshCoordinator {
     private func subscriptionLoop() async {
         var attempt = 0
         while !Task.isCancelled {
+            onSubscription?(.connecting)
+            var active = false
             for await event in client.events() {
+                if !active {
+                    active = true
+                    onSubscription?(.active)
+                }
                 attempt = 0
                 receive(event)
             }
             guard !Task.isCancelled else { return }
             // Subscription ended: AeroSpace quit or restarted. Show it, then reconnect.
+            onSubscription?(.reconnecting)
             await refresh()
             try? await clock.sleep(for: timing.reconnectDelay(attempt: attempt))
             attempt += 1

@@ -82,9 +82,14 @@ and **⌘[** or **⌘]** to move through previously visited pages.
 | Workspaces | Drag by the handle to reorder. Set a display name, accent, icon limit and visibility per workspace. Hide app icons by name or bundle identifier. |
 | Shortcuts | Double-tap modifier, timing and icon click behavior |
 | Displays | Primary, all or a specific screen, left offset and preferred content width |
-| Advanced | File location, import, export, reset, refresh interval and CLI timeout |
+| Advanced | Diagnostics, file location, import, export, reset, refresh interval and CLI timeout |
 
-These settings only change Iconz. Workspace names in AeroSpace and key bindings
+**Advanced → Diagnostics** shows the CLI and server versions, snapshot connection,
+subscription, last successful snapshot time and latency, display top insets and
+last automatic spacing result. Reopen Advanced to refresh versions. Copy Diagnostics
+copies only this report, excluding window titles, names, paths and raw errors.
+
+Except for automatic spacing, these settings only change Iconz. Workspace names and key bindings
 remain intact. Login registration is managed by macOS.
 
 ### Secondary displays

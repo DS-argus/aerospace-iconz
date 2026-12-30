@@ -54,7 +54,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .workspaces: ("square.grid.2x2.fill", "#9B75ED", "order icon duplicate label show empty exclude hide name color")
         case .shortcuts: ("keyboard.fill", "#767D8B", "keyboard option alt double tap click focus toggle hover delay preview titles mouse")
         case .displays: ("display", "#099CA4", "monitor multiple width offset position reserve space gap screen fullscreen hide app menu behavior show iconz")
-        case .advanced: ("wrench.and.screwdriver.fill", "#DB863E", "toml config file import export reset timeout refresh poll")
+        case .advanced: ("wrench.and.screwdriver.fill", "#DB863E", "toml config file import export reset timeout refresh poll diagnostics report copy clipboard version screen inset menu bar separate spaces")
         case .about: ("info.circle.fill", "#5482E7", "github version license")
         }
     }
