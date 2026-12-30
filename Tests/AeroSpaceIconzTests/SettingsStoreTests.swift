@@ -1,4 +1,5 @@
 import Foundation
+import AppKit
 import Testing
 import IconzCore
 @testable import AeroSpaceIconz
@@ -24,6 +25,56 @@ import IconzCore
         store.value.bold = true
         store.flush()
         #expect(try String(contentsOf: file, encoding: .utf8).contains("# retained"))
+    }
+
+    @Test func settingsActivationTracksWindowLifetimeAndReopensMinimizedWindow() async throws {
+        _ = NSApplication.shared
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        var policies: [NSApplication.ActivationPolicy] = []
+        var activations = 0
+        let settings = SettingsWindow(
+            store: SettingsStore(url: root.appendingPathComponent("config.toml"), watch: false),
+            setActivationPolicy: { policy in policies.append(policy); return true },
+            activate: { activations += 1 }
+        )
+
+        settings.show()
+        let panel = try #require(NSApp.windows.first { $0.title == "AeroSpaceIconz Settings" && $0.isVisible })
+        let overlay = WorkspacePanel()
+        #expect(!overlay.canBecomeKey)
+        #expect(!overlay.canBecomeMain)
+        #expect(!overlay.hidesOnDeactivate)
+        defer { if panel.isVisible { panel.close() } }
+        #expect(policies == [.regular])
+        #expect(activations == 1)
+        #expect(!panel.hidesOnDeactivate)
+
+        panel.miniaturize(nil)
+        // The Dock completes miniaturization asynchronously.
+        for _ in 0..<100 where !panel.isMiniaturized {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(panel.isMiniaturized)
+        settings.show()
+        for _ in 0..<100 where panel.isMiniaturized || !panel.isVisible {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(!panel.isMiniaturized)
+        #expect(panel.isVisible)
+        #expect(policies == [.regular, .regular])
+        #expect(activations == 2)
+
+        panel.close()
+        #expect(policies == [.regular, .regular, .accessory])
+        settings.show()
+        let reopened = try #require(NSApp.windows.first {
+            $0.title == "AeroSpaceIconz Settings" && $0.isVisible
+        })
+        #expect(reopened !== panel)
+        #expect(policies == [.regular, .regular, .accessory, .regular])
+        reopened.close()
+        #expect(policies == [.regular, .regular, .accessory, .regular, .accessory])
     }
 
     @Test func concurrentEditPreservesExternalFile() throws {

@@ -84,8 +84,12 @@ and **⌘[** or **⌘]** to move through previously visited pages.
 | Displays | Primary, all or a specific screen, left offset and preferred content width |
 | Advanced | Diagnostics, file location, import, export, reset, refresh interval and CLI timeout |
 
+While Settings is open, use Command-Tab or the Dock to return to it. Closing it
+returns Iconz to menu-bar-only mode. Reopening the app also resyncs the panels.
+
 **Advanced → Diagnostics** shows the CLI and server versions, snapshot connection,
-subscription, last successful snapshot time and latency, display top insets and
+subscription, last successful snapshot time and latency, display top insets,
+panel visibility, alignment and full-screen detection, and the
 last automatic spacing result. Reopen Advanced to refresh versions. Copy Diagnostics
 copies only this report, excluding window titles, names, paths and raw errors.
 
@@ -127,8 +131,8 @@ Select Pill, Underline, Minimal, Segmented, Icon Only or Compact in Appearance.
 Adjust the active app marker independently. In **Displays → Full Screen Behavior**, choose one of two modes.
 
 - **Show Iconz** (default) keeps workspaces visible when macOS shows the menu bar.
-  Iconz automatically uses a black backing in full screen and restores the system
-  menu material on exit. This overlay approximates the native bar and does not
+  Iconz keeps the system menu material in full screen instead of forcing black.
+  This overlay approximates the native bar and does not
   read its pixels or change the Mac’s wallpaper or transparency preferences.
 - **Show App Menu** leaves the native menu area clear. If macOS hides the menu
   bar in full screen, move the pointer to the top edge to reveal it.

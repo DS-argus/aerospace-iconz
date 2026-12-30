@@ -25,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NotificationCenter.default.addObserver(self, selector: #selector(updateGaps),
             name: NSApplication.didChangeScreenParametersNotification, object: nil)
         status = StatusController(config: store.value.config)
+        store.diagnostics.panels = { [weak self] in self?.status.panelSnapshots ?? [:] }
         status.onSettings = { [weak self] in self?.settings.show() }
         status.onPreview = { [weak self] image, connected in
             self?.store.preview = image

@@ -1,5 +1,6 @@
 /// Runtime snapshot derived from user preferences and fixed operational defaults.
 public struct Config: Sendable {
+    public static let fullScreenRecheckSeconds = 3.0
     public var preferences = Preferences()
     public var layout: LayoutConfig
     public var timing: Timing

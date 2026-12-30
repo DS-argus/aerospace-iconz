@@ -30,3 +30,11 @@ import Testing
     #expect(released.contains("No reservation (0 pt)"))
     #expect(!released.contains("Display 2"))
 }
+
+@MainActor @Test func diagnosticsIdentifyHiddenSecondaryPanel() {
+    let model = Diagnostics()
+    model.panels = { [1: PanelSnapshot(visible: false, fullScreen: true, standalone: true, aligned: false)] }
+    let text = model.report(insets: [30, 0], separateSpaces: false)
+    #expect(text.contains("Display 2 panel: standalone, hidden, full screen, displaced"))
+    #expect(!text.contains("Primary panel:"))
+}

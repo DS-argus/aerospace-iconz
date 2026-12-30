@@ -10,6 +10,7 @@ final class StatusController: NSObject {
     private let icons = IconCache()
     private var renderer: PillRenderer
     private let panels = PanelManager()
+    var panelSnapshots: [Int: PanelSnapshot] { panels.snapshots }
     private weak var menuPanel: WorkspacePanel?
     var onSettings: (() -> Void)?
     var onPreview: ((NSImage, Bool) -> Void)?

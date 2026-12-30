@@ -4,7 +4,7 @@ import SwiftUI
 
 @MainActor
 final class HoverDelay {
-    private var task: Task<Void, Never>?
+    private(set) var task: Task<Void, Never>?
 
     func schedule(delay: Duration, work: @escaping @MainActor () async -> Void) {
         cancel()
