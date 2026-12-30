@@ -34,3 +34,21 @@ public struct FullScreenMenu: Sendable {
     public mutating func toggle() { reversed.toggle() }
     public func showsIconz(hideByDefault: Bool) -> Bool { reversed ? hideByDefault : !hideByDefault }
 }
+
+/// Revalidate a positive detection after a missed exit, never poll a normal desktop.
+public struct FullScreenRecheck {
+    private var deadline: Double?
+
+    public init() {}
+
+    public mutating func due(at now: Double, hasFullscreen: Bool) -> Bool {
+        guard hasFullscreen else {
+            deadline = nil
+            return false
+        }
+        if let deadline, now < deadline { return false }
+        let armed = deadline != nil
+        deadline = now + Config.fullScreenRecheckSeconds
+        return armed
+    }
+}

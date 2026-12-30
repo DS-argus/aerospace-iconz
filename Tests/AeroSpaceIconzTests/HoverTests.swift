@@ -8,8 +8,9 @@ import IconzCore
         let hover = HoverDelay()
         var reads = 0
         hover.schedule(delay: .milliseconds(15)) { reads += 1 }
+        let scheduled = try #require(hover.task)
         hover.cancel()
-        try await Task.sleep(for: .milliseconds(45))
+        await scheduled.value
         #expect(reads == 0)
     }
 
@@ -17,8 +18,10 @@ import IconzCore
         let hover = HoverDelay()
         var calls: [Int] = []
         hover.schedule(delay: .milliseconds(15)) { calls.append(1) }
+        let first = try #require(hover.task)
         hover.schedule(delay: .milliseconds(15)) { calls.append(2) }
-        try await Task.sleep(for: .milliseconds(75))
+        await first.value
+        await hover.task?.value
         #expect(calls == [2])
     }
 

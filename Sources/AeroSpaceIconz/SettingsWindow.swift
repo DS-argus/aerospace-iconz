@@ -5,14 +5,26 @@ import ServiceManagement
 @MainActor
 final class SettingsWindow: NSObject, NSWindowDelegate {
     private let store: SettingsStore
+    private let setActivationPolicy: (NSApplication.ActivationPolicy) -> Bool
+    private let activate: () -> Void
     private var window: NSPanel?
 
-    init(store: SettingsStore) { self.store = store }
+    init(
+        store: SettingsStore,
+        setActivationPolicy: @escaping (NSApplication.ActivationPolicy) -> Bool = { NSApp.setActivationPolicy($0) },
+        activate: @escaping () -> Void = { NSApp.activate() }
+    ) {
+        self.store = store
+        self.setActivationPolicy = setActivationPolicy
+        self.activate = activate
+    }
 
     func show() {
+        _ = setActivationPolicy(.regular)
+        activate()
         if window == nil {
             let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 900, height: 690),
-                styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+                styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
             panel.title = "AeroSpaceIconz Settings"
             panel.titleVisibility = .hidden
             panel.titlebarAppearsTransparent = true
@@ -30,13 +42,14 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             panel.setFrameAutosaveName("IconzPreferences")
             window = panel
         }
-        NSApp.activate()
+        if window?.isMiniaturized == true { window?.deminiaturize(nil) }
         window?.makeKeyAndOrderFront(nil)
     }
 
     func windowWillClose(_ notification: Notification) {
         store.flush()
         window = nil
+        _ = setActivationPolicy(.accessory)
     }
 }
 

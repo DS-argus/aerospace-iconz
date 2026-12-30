@@ -20,6 +20,19 @@ struct AeroVersions: Sendable {
     }
 }
 
+struct PanelSnapshot {
+    let visible: Bool
+    let fullScreen: Bool
+    let standalone: Bool
+    let aligned: Bool
+
+    var description: String {
+        [standalone ? "standalone" : "overlay", visible ? "visible" : "hidden",
+         fullScreen ? "full screen" : "desktop", aligned ? "aligned" : "displaced"]
+            .joined(separator: ", ")
+    }
+}
+
 @MainActor
 final class Diagnostics: ObservableObject {
     enum Gap {
@@ -36,6 +49,7 @@ final class Diagnostics: ObservableObject {
         }
     }
 
+    var panels: () -> [Int: PanelSnapshot] = { [:] }
     var client: CLIClient?
     @Published var versions: AeroVersions?
     @Published var subscription = SubscriptionState.connecting
@@ -70,9 +84,11 @@ final class Diagnostics: ObservableObject {
             lines.append("Last successful snapshot: Never")
         }
         lines.append("Spaces: \(separateSpaces ? "Separate" : "Shared")")
+        let snapshots = panels()
         for (index, inset) in insets.enumerated() {
             let role = index == 0 ? "Primary" : "Display \(index + 1)"
             lines.append("\(role) top inset: \(inset.formatted()) pt")
+            if let panel = snapshots[index] { lines.append("\(role) panel: \(panel.description)") }
         }
         lines.append("Automatic spacing: \(gap.description)")
         return lines.joined(separator: "\n")

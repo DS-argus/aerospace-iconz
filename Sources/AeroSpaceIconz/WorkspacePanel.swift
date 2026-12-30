@@ -24,6 +24,7 @@ final class PanelManager: NSObject {
     private var transition = FullScreenTransition(presenting: false)
     private var presentationObservation: NSKeyValueObservation?
     private var settle: Task<Void, Never>?
+    private var recheck = FullScreenRecheck()
     private var normalVisible = true
     private var fullScreenMenu = FullScreenMenu()
     private var initial = true
@@ -32,7 +33,10 @@ final class PanelManager: NSObject {
     private var visibilityDeadline = 0.0
     private var timer: Timer?
 
-    override init() {
+    private let probe: @MainActor () -> Set<CGDirectDisplayID>
+
+    init(probe: @escaping @MainActor () -> Set<CGDirectDisplayID> = FullScreenProbe.displays) {
+        self.probe = probe
         super.init()
         fullscreenDisplays = resolveDisplays()
         presentationObservation = NSApp.observe(\.currentSystemPresentationOptions, options: [.old, .new]) { [weak self] _, change in
@@ -41,8 +45,13 @@ final class PanelManager: NSObject {
         }
         NotificationCenter.default.addObserver(self, selector: #selector(screenChanged),
             name: NSApplication.didChangeScreenParametersNotification, object: nil)
-        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(screenChanged),
-            name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
+        let workspace = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.screensDidWakeNotification,
+                     NSWorkspace.didWakeNotification] {
+            workspace.addObserver(self, selector: #selector(screenChanged), name: name, object: nil)
+        }
+        NotificationCenter.default.addObserver(self, selector: #selector(screenChanged),
+            name: NSApplication.didUnhideNotification, object: nil)
     }
 
     func apply(_ prefs: Preferences) {
@@ -78,14 +87,14 @@ final class PanelManager: NSObject {
         toggle = OptionToggle(doubleTapMS: preferences.doubleTapMS)
         normalVisible = true
         fullScreenMenu.reset()
-        updateVisibility()
+        screenChanged()
     }
 
     private func resolveDisplays() -> Set<CGDirectDisplayID> {
         let ids = NSScreen.screens.compactMap {
             ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
         }
-        return transition.resolve(measured: FullScreenProbe.displays(), screens: ids,
+        return transition.resolve(measured: probe(), screens: ids,
                                   presenting: NSApp.currentSystemPresentationOptions.contains(.fullScreen))
     }
 
@@ -118,6 +127,11 @@ final class PanelManager: NSObject {
             self?.transition.finish()
             self?.reposition()
         }
+    }
+
+    var snapshots: [Int: PanelSnapshot] {
+        let indices = MenuStrip.displayIndices(for: preferences.display, in: NSScreen.screens.map(\.iconzDisplayID))
+        return Dictionary(uniqueKeysWithValues: zip(indices, panels.map(\.snapshot)))
     }
 
     private func reposition() {
@@ -183,8 +197,18 @@ final class PanelManager: NSObject {
         }
         if prior != toggle.showWorkspaces || now >= visibilityDeadline {
             visibilityDeadline = now + 0.25
+            recheckDisplays(at: now)
             updateVisibility()
         }
+    }
+
+    func recheckDisplays(at now: Double) {
+        guard recheck.due(at: now, hasFullscreen: !fullscreenDisplays.isEmpty) else { return }
+        let detected = resolveDisplays()
+        guard detected != fullscreenDisplays else { return }
+        fullscreenDisplays = detected
+        fullScreenMenu.reset()
+        reposition()
     }
 
     private func updateVisibility() {
@@ -194,6 +218,7 @@ final class PanelManager: NSObject {
             let selected = panel.fullScreen
                 ? fullScreenMenu.showsIconz(hideByDefault: preferences.hideInFullScreen) : normalVisible
             let visible = show && selected && panel.placement?.canShow(menuVisible: menuVisible) == true
+            if visible { panel.restoreFrameIfNeeded() }
             guard panel.isVisible != visible else { continue }
             if visible { panel.orderFrontRegardless() } else { onHide?(); panel.orderOut(nil) }
         }
@@ -236,21 +261,21 @@ final class WorkspacePanel: NSPanel {
     override var canBecomeMain: Bool { false }
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 
+    private var targetFrame: NSRect?
+
+    var snapshot: PanelSnapshot {
+        PanelSnapshot(visible: isVisible, fullScreen: fullScreen,
+                      standalone: placement?.standalone == true, aligned: frame == targetFrame)
+    }
+
+    @discardableResult
+    func restoreFrameIfNeeded() -> Bool {
+        guard let targetFrame, frame != targetFrame else { return false }
+        setFrame(targetFrame, display: true)
+        return true
+    }
     func place(on screen: NSScreen, preferences: Preferences, fullScreen: Bool, primary: Bool = true) {
-        if self.fullScreen != fullScreen {
-            self.fullScreen = fullScreen
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0
-                context.allowsImplicitAnimation = false
-                surface.isHidden = fullScreen
-                backgroundColor = fullScreen ? .black : .clear
-                appearance = fullScreen ? NSAppearance(named: .darkAqua) : nil
-                contentView?.needsDisplay = true
-                surface.needsDisplay = true
-                stripView.needsDisplay = true
-                displayIfNeeded()
-            }
-        }
+        self.fullScreen = fullScreen
         let primaryHeight = NSScreen.screens.first.map { $0.frame.maxY - $0.visibleFrame.maxY } ?? 0
         let layout = DisplayPlacement(
             primary: primary, separateSpaces: NSScreen.screensHaveSeparateSpaces,
@@ -263,8 +288,9 @@ final class WorkspacePanel: NSPanel {
         stripView.availableWidth = layout.availableWidth
         stripView.offset = layout.offset
         let strip = stripView.strip
-        setFrame(NSRect(x: screen.frame.minX + strip.origin, y: screen.frame.maxY - height,
-                        width: strip.width, height: height), display: true)
+        targetFrame = NSRect(x: screen.frame.minX + strip.origin, y: screen.frame.maxY - height,
+                             width: strip.width, height: height)
+        restoreFrameIfNeeded()
         stripView.needsDisplay = true
     }
 }

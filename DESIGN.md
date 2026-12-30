@@ -38,14 +38,15 @@ Hard requirements; everything below is how they're met.
   A 4 pt inset and a shared scale keep drawing and hit testing aligned. The
   background uses an active NSVisualEffectView with menu material and behind-window
   blending. The overlay inherits system appearance independently of Settings.
-  Show Iconz uses a black backing in full screen. Show App Menu yields the
+  Keep the same material in full screen without a black backing. Show App Menu yields the
   area to macOS. Double-tap can invert either choice until the transition ends.
   Watch currentSystemPresentationOptions for native full-screen changes. On
   a single display a native exit takes precedence over stale window geometry.
   Multiple displays and borderless video use per-display window bounds.
-  Recheck on Space and display changes with a cancellable burst starting at
-  16 ms, ending after a stable change or 900 ms. No idle window enumeration.
-  Restore the menu material in the same redraw pass with animations disabled.
+  Recheck on Space, display, unhide, reopen and wake events with a cancellable burst
+  starting at 16 ms, ending after a stable change or 900 ms. Revalidate cached
+  full-screen detections every 3 s until clear, without enumerating windows on a
+  normal idle desktop. Correct displaced AppKit frames at visibility checks.
   The check uses on-screen bounds and layers 0 and -1, without capturing pixels.
 - Sample modifier flags every 20 ms to catch short taps. Check aggregate input ages
   only on a candidate release. Check menu visibility immediately on a toggle,
@@ -54,7 +55,7 @@ Hard requirements; everything below is how they're met.
   Other modifiers, key presses, clicks and scroll events cancel the sequence.
   No individual key codes or text are read. Reopening the app restores the strip.
 - App: `AeroSpaceIconz.app`, bundle id `local.aerospace-iconz`, installed to `~/Applications`.
-- App icon (seen in Launchpad, Finder, Spotlight, Login Items; never in the Dock): the
+- App icon (also in the Dock and app switcher while Settings is open): the
   focused pill "2" with three app tiles (orange, blue, purple), floating on a navy-to-plum
   gradient with a coral glow, no menu bar band. The pill uses v1's pill proportions
   (16 pt icons, 20 pt tall) at 9.5 px per pt on the 1024 grid, label at 1.45× v1's 11 pt;
@@ -117,7 +118,9 @@ Everything goes through the public `aerospace` CLI.
 
 ## Settings and display
 
-A SwiftUI settings view lives in a lazy AppKit panel, released on close.
+Settings is hosted lazily and released on close. Use regular application activation
+while it is open (including minimized), restore it on reopen, and return to accessory
+mode on close. Workspace panels always remain nonactivating.
 Reopening Iconz or choosing Settings from the workspace menu opens it.
 The sidebar filters by category and keywords. Preview uses the actual bar image.
 SettingsStore holds one Preferences value. UI writes are coalesced for 220 ms.
@@ -158,7 +161,8 @@ from replaced clients. Only opening the diagnostics view requests `--version`.
 
 The clipboard receives exactly the displayed report. Whitelist version tokens,
 connection and subscription states, last successful snapshot time and duration,
-Spaces mode, numbered display top insets and the last Iconz spacing transaction.
+Spaces mode, numbered display top insets, panel role, visibility, full-screen and
+alignment flags and the last Iconz spacing transaction.
 Insets come from AppKit, not the AeroSpace base gap. Never include raw CLI output,
 paths, errors, display identifiers, workspace names or window titles.
 
