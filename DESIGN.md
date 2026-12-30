@@ -74,7 +74,8 @@ Everything goes through the public `aerospace` CLI.
   interpolation fails on an empty workspace, emit the bare sentinel in the
   same eval call. Keep every occupied workspace and show the focused empty
   workspace with its label and no app indicator. A CLI reporting
-  unsupported syntax (exit 2) falls back to separate reads. A timeout never
+  unsupported syntax (exit 2) falls back to parallel workspace, window and optional
+  focus reads. A failed focus read hides only the indicator. A timeout never
   launches a second attempt.
   - `list-workspaces --all --json` reports names, focus and visibility.
   - `list-windows --all --json` requests explicit window IDs, bundle IDs, app
@@ -101,7 +102,7 @@ Everything goes through the public `aerospace` CLI.
 - **Switching:** `aerospace workspace <name>`.
 - **Focusing a window:** `aerospace focus --window-id <id>`. Which windows an app has on a
   workspace comes from the last good re-read, kept by the coordinator but not part of the
-  drawn model (so windows coming and going don't redraw). The focused window is read only at
+  drawn model). For cycling, recheck the focused window independently at
   click time: `aerospace list-windows --focused --json --format '%{window-id}'`.
 - **Window menu:** read when it's asked for, never stored, two calls in parallel:
   `aerospace list-windows --workspace <name> --json --format '%{window-id} %{app-bundle-id} %{app-name} %{app-pid} %{workspace} %{window-title}'`
@@ -110,7 +111,7 @@ Everything goes through the public `aerospace` CLI.
   a stuck `aerospace` can't hold it back long): windows not read by then make it unreadable;
   a focus not read by then, or failed, only leaves nothing checked. A late call keeps running
   until `cliTimeout` kills it, and its answer is dropped. From the click that asks for a menu
-  until it closes, further menu clicks are ignored (`MenuGate`, held by the status item, since
+  until it closes, further menu clicks are ignored (`MenuGate`, held by the controller, since
   the menu pops up a run loop pass after the read), so repeated clicks open one menu. Costs
   nothing while idle.
 
@@ -192,17 +193,14 @@ No screen capture, global pointer monitor or continuous title queries are used.
     read) come after, by oldest window, where the pill would add them. The focused window is
     checked. Choosing a row focuses that window (`focus --window-id`); if it's gone or the
     focus fails, it switches to the workspace instead, as an icon click does.
-  - No windows (only the focused workspace can be empty): a disabled "No windows" row.
+  - No windows: a disabled "No windows" row.
     Windows not read: a disabled "Couldn't read windows" row.
   - Then a separator and the global items: Settings, Refresh, Launch at Login (`SMAppService.mainApp`),
     a separator, Quit.
   - Launch at Login is checked when enabled. When macOS needs the user to allow it, it shows
     mixed with "(Allow in System Settings…)" and opens Login Items. A failed toggle shows an alert.
-  - Placement (`MenuOrigin`): the menu's top edge is flush with the bottom of the menu bar on
-    the button's screen, taken from the screen (the lower of the status item window's bottom
-    and the visible frame's top), never from the button: on notched Macs the 22 pt button
-    sits centered in a 37 pt bar, and a menu reaching into the bar opens scrolled behind a
-    scroll arrow, then jumps down on hover. Its left edge is the left edge of the pill the
+  - Placement (`MenuOrigin`): anchor to the lower of the panel bottom and visible frame top
+    so menus do not open scrolled on notched displays. Align with the pill the
     click found (badge and placeholder included); a window menu looks its workspace's pill up
     again when it opens, falling back to where the clicked pill was. Near the screen's right
     edge AppKit shifts it left to fit.
@@ -242,12 +240,12 @@ the installed path is eligible for termination. Retry transient launch failures.
       backoff); publishes `BarState` on change; carries out selections (`select`: which
       window to focus, or which workspace); reads window menus (`windowMenu(for:)`) within
       `windowMenuTimeout`.
-    - `MenuGate`: one status item menu at a time, from the click until it closes.
+    - `MenuGate`: one workspace menu at a time, from the click until it closes.
     - `MenuOrigin`: where the menu opens on screen, flush under the menu bar.
     - `AeroSpaceClient` and `MonotonicClock` seams, `Config`.
   - `AeroSpaceIconz` (executable, AppKit, thin glue): `CLIClient` (runs the CLI with a
     timeout), `Subscriptions` (live `subscribe` children), `IconCache`, `PillRenderer`,
-    `StatusController` (status item, clicks, menu), `LaunchAtLogin` (menu item per
+    `StatusController` (panel rendering, clicks, menu), `LaunchAtLogin` (menu item per
     `SMAppService` status), `AppDelegate` (wiring, sleep/lock/app-quit notifications,
     SIGTERM), `DebugRender`.
 - Seam: `AeroSpaceClient` (`snapshot()`, `mode()`, `events()`, `focus(workspace:)`,
@@ -272,6 +270,9 @@ With separate Spaces, a single display, another target or a disabled bar,
 restore the base gap. Do the same before normal termination. Avoid reloads
 on transient presentation changes, focus events and repeated requests.
 
+Track requested space separately from the last successful transaction. A failed
+request remains retryable on the next sync. On quit, replace queued reservations
+with a release, wait for in-flight work and retry an unconfirmed release once.
 GapReservation serializes writes to the active user configuration. The marker
 allows TopGap to reverse its own edit exactly after a restart. Refuse custom
 rules, validate using reload-config --dry-run and roll back failed changes
@@ -308,25 +309,7 @@ unless another writer has intervened. The following observations are from upstre
   others (Obsidian is edge to edge; VS Code, Raycast, Ice are slightly small); the user
   chose to keep icons exactly as macOS provides them.
 
-## Roadmap
+## Maintenance
 
-Personal tool first: nothing that blocks a public release later, but no TOML config,
-notarization or Homebrew cask until someone asks. The hard requirements stay hard; a
-feature that breaks one is cut or redesigned.
-
-Each feature: spec change here → test-first in `IconzCore` → `make test` → `--render-png`
-→ `make install` and live with it for a day. On a short-lived branch, `/code-review`,
-merged locally, then tagged.
-
-1. **v1.1 Mode badge** (above). Rule: idle CPU over 5 minutes may not rise above v1 by
-   more than ≈0.1 % average. Reading the mode on every poll broke it, so the poll skips it.
-2. **v1.2 Click an icon to focus.** `focus --window-id` on that app's oldest window on
-   that workspace; if that app is already focused there, cycle to its next window. The
-   focused window is read at click time (`list-windows --focused`), not kept in the model.
-   Label, padding and gaps still switch workspace. `+N` switches too until v1.3, where it
-   opens the window menu.
-3. **v1.3 Per-pill window menu** (above). Right-click a pill, or click its `+N`, for that
-   workspace's windows; choose one to focus it. Titles and focus are read when the menu
-   opens, never stored in the model, so idle CPU is unchanged.
-4. **Deferred:** pinned/always-shown workspaces (if wanted); per-monitor grouping (when
-   docking makes it hurt); hover tooltips; TOML config. Drag an icon onto a pill: probably never.
+Keep the spec, Swift Testing coverage and CLI fixtures in sync. Verify with
+`make test` and use `--render-png` for light and dark rendering changes.

@@ -9,7 +9,7 @@ import Testing
 /// With `listCommandsHang`, the `list-*` commands never answer. With `modesFail`, only
 /// `list-modes` fails.
 private func fakeAerospace(
-    subscriptionStaysAlive: Bool = false, listCommandsHang: Bool = false, modesFail: Bool = false, emptyFocus: Bool = false
+    subscriptionStaysAlive: Bool = false, listCommandsHang: Bool = false, modesFail: Bool = false, emptyFocus: Bool = false, legacy: Bool = false
 ) throws -> String {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -20,7 +20,12 @@ private func fakeAerospace(
     let script = """
     #!/bin/sh
     case "$*" in
+      'list-workspaces --all --json --format %{workspace} %{workspace-is-focused} %{workspace-is-visible}')
+        echo '[{"workspace":"1","workspace-is-focused":true,"workspace-is-visible":true}]' ;;
+      'list-windows --all --json --format %{window-id} %{app-bundle-id} %{app-name} %{app-pid} %{workspace}')
+        echo '[{"app-bundle-id":"a.b","app-name":"A","app-pid":1,"window-id":5,"workspace":"1"}]' ;;
       'eval list-workspaces --all --json --format "%{workspace} %{workspace-is-focused} %{workspace-is-visible}"; echo -- __ICONZ__%{window-id}'*'; list-windows --all --json --format "%{window-id} %{app-bundle-id} %{app-name} %{app-pid} %{workspace}"')
+        \(legacy ? "exit 2;" : "")
         \(hang)
         if \(emptyFocus ? "true" : "false"); then
           echo '[{"workspace":"1","workspace-is-focused":false,"workspace-is-visible":false},{"workspace":"5","workspace-is-focused":true,"workspace-is-visible":true}]'
@@ -39,6 +44,7 @@ private func fakeAerospace(
       "list-windows --workspace 1 --json --format %{window-id} %{app-bundle-id} %{app-name} %{app-pid} %{workspace} %{window-title}")
         echo '[{"app-bundle-id":"a.b","app-name":"A","app-pid":1,"window-id":5,"workspace":"1","window-title":"Doc"}]' ;;
       "list-windows --focused --json --format %{window-id}")
+        \(emptyFocus ? "exit 1;" : "")
         echo '[{"window-id":5}]' ;;
       "focus --window-id 5") ;;
       'focus --window-id '*) exit 1 ;;
@@ -71,6 +77,12 @@ private func makeClient(_ path: String, timeout: Duration = .seconds(5)) -> CLIC
         ))
     }
 
+    @Test(arguments: [false, true]) func separateReadsKeepOptionalFocus(empty: Bool) async throws {
+        let client = makeClient(try fakeAerospace(emptyFocus: empty, legacy: true))
+        let snapshot = try await client.snapshot()
+        #expect(snapshot.windows.count == 1)
+        #expect(snapshot.focusedWindow == (empty ? nil : WindowId(5)))
+    }
     @Test func emptyFocusRetainsOccupiedWorkspacesAndShowsOnlyTheNewLabel() async throws {
         let client = makeClient(try fakeAerospace(emptyFocus: true))
         let snapshot = try await client.snapshot()

@@ -26,9 +26,11 @@ struct CLIClient: AeroSpaceClient {
         }
         async let windows = run(CLIParsing.listWindowsArguments)
         async let workspaces = run(CLIParsing.listWorkspacesArguments)
+        async let focus = try? focusedWindowId()
         return Snapshot(
             workspaces: try CLIParsing.workspaces(from: try await workspaces),
-            windows: try CLIParsing.windows(from: try await windows)
+            windows: try CLIParsing.windows(from: try await windows),
+            focusedWindow: await focus
         )
     }
 

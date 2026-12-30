@@ -6,6 +6,34 @@ import Testing
 @MainActor @Suite struct GapReservationTests {
     private let original = "gaps.outer.top =        5 # original\n"
 
+    @Test(arguments: [false, true]) func failedRestoreIsRetried(onQuit: Bool) async {
+        var attempts: [Int] = []
+        let gaps = GapReservation { amount in
+            attempts.append(amount)
+            if attempts.count == 2 { throw CocoaError(.fileWriteUnknown) }
+        }
+        gaps.request(30)
+        await gaps.worker?.value
+        gaps.request(0)
+        await gaps.worker?.value
+        if !onQuit {
+            gaps.request(0)
+            await gaps.worker?.value
+        }
+        await gaps.releaseBeforeQuit()
+        #expect(attempts == [30, 0, 0])
+    }
+
+    @Test func quitSupersedesQueuedReservation() async {
+        var attempts: [Int] = []
+        let gaps = GapReservation { amount in
+            attempts.append(amount)
+            await Task.yield()
+        }
+        gaps.request(30)
+        await gaps.releaseBeforeQuit()
+        #expect(attempts == [0])
+    }
     @Test func secondaryHeightUsesThePrimaryMenuAndOnlyReservesMissingSpace() {
         #expect(DisplayPlacement.reservation(display: "all", enabled: true, separateSpaces: false,
                                             reserved: [30, 0]) == 30)

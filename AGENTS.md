@@ -1,6 +1,6 @@
 # AeroSpaceIconz
 
-A macOS menu bar status item that shows each AeroSpace workspace as a pill of app icons.
+A macOS menu bar overlay that shows each AeroSpace workspace as a pill of app icons.
 
 **[DESIGN.md](DESIGN.md) is the spec.** Read it before changing behaviour, visuals, timing
 or the AeroSpace integration, and update it in the same change when a decision changes.
@@ -30,7 +30,7 @@ or the AeroSpace integration, and update it in the same change when a decision c
 
 ## AeroSpace is live
 
-The user's real AeroSpace (stock 0.21.3-Beta, Homebrew) is running. Read-only commands
+The user's real AeroSpace (stock 0.23.0-Beta, Homebrew) is running. Read-only commands
 are free: `list-*`, `subscribe`, `<command> --help` (check flags there before relying on
 them). Ask first before `workspace`, `move-node-*`, `reload-config`, or editing
 `~/.config/aerospace/aerospace.toml`: they move the user's windows and cursor.

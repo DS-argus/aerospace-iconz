@@ -26,7 +26,8 @@ The active workspace uses Nord colors by default. Keep the macOS menu bar visibl
 
 - macOS 15 Sequoia or later
 - [AeroSpace](https://github.com/nikitabobko/AeroSpace) installed with Homebrew
-  (tested with 0.23.0-Beta)
+  (tested with 0.23.0-Beta). Older CLIs rejecting `eval` with exit 2 use separate
+  list commands. Missing focus information disables only the focus indicator.
 - Xcode Command Line Tools with Swift 6.4 (`xcode-select --install`); Xcode itself isn't needed
 
 ## Install
@@ -112,6 +113,7 @@ Iconz checks the configuration before reloading it. The change is visible
 in Git while active. A reload also applies any other pending AeroSpace edits.
 Custom arrays, manually changed markers and unsupported TOML layouts are
 left untouched. Check Displays for a warning if spacing cannot be applied.
+Failed changes are retried on the next sync. Normal quit retries an unconfirmed restore.
 Floating windows are outside AeroSpace's tiling gap rules.
 
 ### Layout and full screen

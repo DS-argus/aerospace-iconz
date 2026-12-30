@@ -5,8 +5,14 @@ import IconzCore
 @MainActor
 final class GapReservation {
     private var desired: Int?
+    private(set) var applied: Int?
     private var pending: Int?
-    private var worker: Task<Void, Never>?
+    private(set) var worker: Task<Void, Never>?
+    private let reconcile: @MainActor (Int) async throws -> Void
+
+    init(reconcile: @escaping @MainActor (Int) async throws -> Void = GapReservation.perform) {
+        self.reconcile = reconcile
+    }
     private var closing = false
     var onStatus: ((String?) -> Void)?
 
@@ -17,7 +23,12 @@ final class GapReservation {
             separateSpaces: NSScreen.screensHaveSeparateSpaces,
             reserved: NSScreen.screens.map { $0.frame.maxY - $0.visibleFrame.maxY }
         )
-        if !force && desired == amount { return }
+        request(amount, force: force)
+    }
+
+    func request(_ amount: Int, force: Bool = false) {
+        guard !closing else { return }
+        if !force && desired == amount && (worker != nil || applied == amount) { return }
         enqueue(amount)
     }
 
@@ -31,22 +42,31 @@ final class GapReservation {
                 pending = nil
                 do {
                     try await reconcile(next)
+                    applied = next
                     onStatus?(nil)
                 } catch {
+                    applied = nil
                     onStatus?("AeroSpace gap: " + error.localizedDescription)
                 }
             }
         }
     }
 
-    /// Only an installed reservation needs a cleanup transaction on quit.
+    /// Supersede queued reservations, but let an in-flight transaction finish.
     func releaseBeforeQuit() async {
         closing = true
-        if let desired, desired > 0 { enqueue(0) }
-        await worker?.value
+        guard desired != nil else { return }
+        if worker != nil {
+            if desired != 0 { enqueue(0) }
+            await worker?.value
+        }
+        if applied != 0 {
+            enqueue(0)
+            await worker?.value
+        }
     }
 
-    private func reconcile(_ amount: Int) async throws {
+    private static func perform(_ amount: Int) async throws {
         let config = Config.standard
         let client = CLIClient(candidates: config.aerospaceExecutableCandidates, timeout: .seconds(1))
         let file = try await client.activeConfig()
